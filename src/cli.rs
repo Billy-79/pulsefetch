@@ -1,0 +1,36 @@
+// Import the `Parser` trait from `clap`.
+// This enables the `#[derive(Parser)]` macro to auto-generate CLI parsing logic.
+use clap::Parser;
+
+/// Defines all command-line flags and options accepted by `pulsefetch`.
+///
+/// - `Parser`: Generates `Cli::parse()`, `--help`, and `--version` automatically.
+/// - `Debug`: Allows printing this struct with `{:?}` during debugging.
+#[derive(Parser, Debug)]
+#[command(
+    name = "pulsefetch",
+    version, // Automatically pulls the version number from `Cargo.toml`
+    about = "A modern, blazing-fast, and customizable system information tool"
+)]
+pub struct Cli {
+    /// Output system information as JSON.
+    ///
+    /// - Doc comments (`///`) on fields automatically become the flag's description in `--help`.
+    /// - `#[arg(long)]` creates a `--json` boolean flag (false by default, true if passed).
+    #[arg(long)]
+    pub json: bool,
+
+    /// Disable ANSI colors.
+    ///
+    /// Useful when piping output to a file or running in terminals without color support.
+    #[arg(long)]
+    pub no_color: bool,
+
+    /// Color theme to use (default, catppuccin, tokyonight, gruvbox).
+    ///
+    /// - `short`: Allows `-t <theme>`
+    /// - `long`: Allows `--theme <theme>`
+    /// - `default_value`: Falls back to `"default"` if the user omits this flag.
+    #[arg(short, long, default_value = "default")]
+    pub theme: String,
+}
