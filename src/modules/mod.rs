@@ -9,7 +9,7 @@ use sysinfo::System;
 ///
 /// Both `Debug` and `Serialize` are derived so we can inspect it in tests
 /// and export it cleanly via `--json`.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ModuleData {
     pub key: String,
     pub value: String,

@@ -6,19 +6,35 @@ mod render;
 use clap::Parser;
 
 fn main() {
-    // Parse CLI flags (--json, --no-color, --theme)
+    // 1. Parse CLI arguments and load ~/.config/pulsefetch/config.toml
     let args = cli::Cli::parse();
+    let cfg = config::Config::load();
 
-    // Collect all system metrics in parallel
-    let data = modules::collect_all();
+    // 2. Merge precedence: CLI flags override config file values
+    let active_theme = args.theme.unwrap_or(cfg.theme);
+    let no_color = args.no_color || cfg.no_color;
 
-    // Handle machine-readable JSON output
+    // 3. Collect all system metrics in parallel
+    let all_data = modules::collect_all();
+
+    // 4. Filter and order modules based on `cfg.modules` (case-insensitive)
+    let data: Vec<_> = cfg
+        .modules
+        .iter()
+        .filter_map(|wanted| {
+            all_data
+                .iter()
+                .find(|item| item.key.eq_ignore_ascii_case(wanted))
+                .cloned()
+        })
+        .collect();
+
+    // 5. Handle JSON output or render the Bento card
     if args.json {
         let json = serde_json::to_string_pretty(&data).expect("failed to serialize JSON");
         println!("{json}");
         return;
     }
 
-    // Render the modern Bento-style card with the selected theme
-    render::render_card(&data, &args.theme, args.no_color);
+    render::render_card(&data, &active_theme, no_color);
 }

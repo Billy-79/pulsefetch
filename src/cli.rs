@@ -30,7 +30,6 @@ pub struct Cli {
     ///
     /// - `short`: Allows `-t <theme>`
     /// - `long`: Allows `--theme <theme>`
-    /// - `default_value`: Falls back to `"default"` if the user omits this flag.
-    #[arg(short, long, default_value = "default")]
-    pub theme: String,
+    #[arg(short, long)]
+    pub theme: Option<String>,
 }
