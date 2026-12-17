@@ -24,11 +24,15 @@ impl Default for Config {
             theme: "default".to_string(),
             no_color: false,
             modules: vec![
+                "Host".into(),
                 "OS".into(),
                 "Kernel".into(),
                 "Uptime".into(),
+                "Shell".into(),
                 "CPU".into(),
+                "GPU".into(),
                 "Memory".into(),
+                "Disk".into(),
             ],
         }
     }

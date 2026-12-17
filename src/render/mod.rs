@@ -86,14 +86,35 @@ fn gradient_text(text: &str, start: Rgb, end: Rgb, no_color: bool) -> String {
     out
 }
 
-/// Maps each module key to a Nerd Font icon (falls back to a clean bullet).
-fn icon_for(key: &str) -> &'static str {
+/// Maps each module key (and OS value) to a Nerd Font icon.
+fn icon_for(key: &str, value: &str) -> &'static str {
     match key {
-        "OS" => "󰣇",     // Linux/OS icon
+        "Host" => "󰌢",   // Computer/Host icon
+        "OS" => {
+            let os = value.to_lowercase();
+            if os.contains("ubuntu") {
+                "" // Ubuntu
+            } else if os.contains("arch") {
+                "󰣇" // Arch Linux
+            } else if os.contains("fedora") {
+                "" // Fedora
+            } else if os.contains("debian") {
+                "" // Debian
+            } else if os.contains("macos") || os.contains("darwin") {
+                "" // macOS
+            } else if os.contains("windows") {
+                "" // Windows
+            } else {
+                "" // Generic Linux Tux
+            }
+        }
         "Kernel" => "", // Gear icon
         "Uptime" => "󰅐", // Clock icon
+        "Shell" => "",  // Terminal/Shell icon
         "CPU" => "",    // Chip icon
+        "GPU" => "󰢮",    // Graphics card icon
         "Memory" => "", // RAM icon
+        "Disk" => "󰋊",   // Hard drive icon
         _ => "•",
     }
 }
@@ -144,7 +165,7 @@ pub fn render_card(data: &[ModuleData], theme_name: &str, no_color: bool) {
 
     // Print each system info row inside the card
     for item in data {
-        let icon = icon_for(&item.key);
+        let icon = icon_for(&item.key, &item.value);
         let visible_len = 1 + 2 + 8 + 2 + item.value.chars().count();
         // Calculate trailing spaces needed to align the right border cleanly
         let pad_right = inner_width.saturating_sub(visible_len + 2);
