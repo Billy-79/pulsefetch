@@ -1,3 +1,4 @@
+mod logo;
 use crate::modules::ModuleData;
 use owo_colors::{OwoColorize, Rgb};
 
@@ -119,16 +120,10 @@ fn icon_for(key: &str, value: &str) -> &'static str {
     }
 }
 
-/// Renders all collected `ModuleData` inside a dynamically sized Bento-style card.
-pub fn render_card(data: &[ModuleData], theme_name: &str, no_color: bool) {
-    let theme = Theme::from_name(theme_name);
-
-    // Format a title showing the tool name and active theme
+/// Builds the Bento-style card as a list of formatted lines (ready to print solo or next to a logo).
+fn build_card_lines(data: &[ModuleData], theme_name: &str, theme: Theme, no_color: bool) -> Vec<String> {
     let title = format!(" pulsefetch • {} ", theme_name);
 
-    // Calculate the widest content line so the box fits all values without wrapping.
-    // Layout per row: "  <icon>  <key padded to 8>  <value>  "
-    // Icon (1) + spaces (2) + key (8) + separator (2) + value.len()
     let max_content_width = data
         .iter()
         .map(|item| 1 + 2 + 8 + 2 + item.value.chars().count())
@@ -136,63 +131,109 @@ pub fn render_card(data: &[ModuleData], theme_name: &str, no_color: bool) {
         .unwrap_or(30)
         .max(title.chars().count() + 4);
 
-    // Inner width includes 2 spaces of left/right padding
     let inner_width = max_content_width + 4;
+    let mut lines = Vec::with_capacity(data.len() + 2);
 
-    // Build top border: ╭─ pulsefetch • default ──────────╮
+    // Top border
     let title_len = title.chars().count();
     let right_dashes = inner_width.saturating_sub(title_len + 1);
     let top_left = "╭─";
     let top_right = format!("{}╮", "─".repeat(right_dashes));
 
     if no_color {
-        println!("{top_left}{title}{top_right}");
+        lines.push(format!("{top_left}{title}{top_right}"));
     } else {
-        println!(
+        lines.push(format!(
             "{}{}{}",
             top_left.color(theme.border),
             gradient_text(&title, theme.grad_start, theme.grad_end, no_color),
             top_right.color(theme.border)
-        );
+        ));
     }
 
-    // Helper closure to style the vertical border character `│`
+    // Vertical border
     let v_bar = if no_color {
         "│".to_string()
     } else {
         format!("{}", "│".color(theme.border))
     };
 
-    // Print each system info row inside the card
+    // Content rows
     for item in data {
         let icon = icon_for(&item.key, &item.value);
         let visible_len = 1 + 2 + 8 + 2 + item.value.chars().count();
-        // Calculate trailing spaces needed to align the right border cleanly
         let pad_right = inner_width.saturating_sub(visible_len + 2);
 
         if no_color {
-            println!(
+            lines.push(format!(
                 "{v_bar}  {icon}  {:<8}  {}{} {v_bar}",
                 item.key,
                 item.value,
                 " ".repeat(pad_right.saturating_sub(1))
-            );
+            ));
         } else {
-            println!(
+            lines.push(format!(
                 "{v_bar}  {}  {}  {}{} {v_bar}",
                 icon.color(theme.key),
                 format!("{:<8}", item.key).color(theme.key).bold(),
                 item.value.color(theme.value),
                 " ".repeat(pad_right.saturating_sub(1))
-            );
+            ));
         }
     }
 
-    // Build bottom border: ╰────────────────────────────────╯
+    // Bottom border
     let bottom = format!("╰{}╯", "─".repeat(inner_width));
     if no_color {
-        println!("{bottom}");
+        lines.push(bottom);
     } else {
-        println!("{}", bottom.color(theme.border));
+        lines.push(format!("{}", bottom.color(theme.border)));
+    }
+
+    lines
+}
+
+/// Renders the Bento card, optionally paired side-by-side with a gradient distro ASCII logo.
+pub fn render_card(
+    data: &[ModuleData],
+    os_name: &str,
+    theme_name: &str,
+    no_color: bool,
+    show_logo: bool,
+) {
+    let theme = Theme::from_name(theme_name);
+    let card_lines = build_card_lines(data, theme_name, theme, no_color);
+
+    // If `--no-logo` is set, print just the Bento card.
+    if !show_logo {
+        for line in card_lines {
+            println!("{line}");
+        }
+        return;
+    }
+
+    let (logo_lines, logo_width) = logo::render_logo(os_name, theme, no_color);
+    let total_rows = logo_lines.len().max(card_lines.len());
+
+    // Vertically center whichever side is shorter.
+    let logo_offset = (total_rows - logo_lines.len()) / 2;
+    let card_offset = (total_rows - card_lines.len()) / 2;
+    let empty_logo = " ".repeat(logo_width);
+    let gap = "   "; // 3-space visual gap between logo and card
+
+    for row in 0..total_rows {
+        let left = if row >= logo_offset && row < logo_offset + logo_lines.len() {
+            &logo_lines[row - logo_offset]
+        } else {
+            &empty_logo
+        };
+
+        let right = if row >= card_offset && row < card_offset + card_lines.len() {
+            card_lines[row - card_offset].as_str()
+        } else {
+            ""
+        };
+
+        println!("{left}{gap}{right}");
     }
 }

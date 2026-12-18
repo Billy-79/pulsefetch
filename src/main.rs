@@ -36,5 +36,12 @@ fn main() {
         return;
     }
 
-    render::render_card(&data, &active_theme, no_color);
+    // Detect OS name for the ASCII logo (even if the user hid the "OS" row in config.toml)
+    let os_name = all_data
+        .iter()
+        .find(|item| item.key.eq_ignore_ascii_case("OS"))
+        .map(|item| item.value.as_str())
+        .unwrap_or("Linux");
+
+    render::render_card(&data, os_name, &active_theme, no_color, !args.no_logo);
 }

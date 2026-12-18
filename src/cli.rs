@@ -32,4 +32,8 @@ pub struct Cli {
     /// - `long`: Allows `--theme <theme>`
     #[arg(short, long)]
     pub theme: Option<String>,
+
+    /// Hide the side-by-side ASCII distro logo
+    #[arg(long)]
+    pub no_logo: bool,
 }
