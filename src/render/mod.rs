@@ -193,34 +193,31 @@ fn build_card_lines(data: &[ModuleData], theme_name: &str, theme: Theme, no_colo
     lines
 }
 
-/// Renders the Bento card, optionally paired side-by-side with a gradient distro ASCII logo.
-pub fn render_card(
+/// Builds the final rendered lines (Bento card + optional side-by-side logo).
+/// Returning a `Vec<String>` lets both static mode and `--live` raw-terminal mode share the exact same layout.
+pub fn build_output_lines(
     data: &[ModuleData],
     os_name: &str,
     theme_name: &str,
     no_color: bool,
     show_logo: bool,
-) {
+) -> Vec<String> {
     let theme = Theme::from_name(theme_name);
     let card_lines = build_card_lines(data, theme_name, theme, no_color);
 
-    // If `--no-logo` is set, print just the Bento card.
     if !show_logo {
-        for line in card_lines {
-            println!("{line}");
-        }
-        return;
+        return card_lines;
     }
 
     let (logo_lines, logo_width) = logo::render_logo(os_name, theme, no_color);
     let total_rows = logo_lines.len().max(card_lines.len());
 
-    // Vertically center whichever side is shorter.
     let logo_offset = (total_rows - logo_lines.len()) / 2;
     let card_offset = (total_rows - card_lines.len()) / 2;
     let empty_logo = " ".repeat(logo_width);
-    let gap = "   "; // 3-space visual gap between logo and card
+    let gap = "   ";
 
+    let mut output = Vec::with_capacity(total_rows);
     for row in 0..total_rows {
         let left = if row >= logo_offset && row < logo_offset + logo_lines.len() {
             &logo_lines[row - logo_offset]
@@ -234,6 +231,21 @@ pub fn render_card(
             ""
         };
 
-        println!("{left}{gap}{right}");
+        output.push(format!("{left}{gap}{right}"));
+    }
+
+    output
+}
+
+/// Prints the Bento card (and optional logo) to stdout in standard static mode.
+pub fn render_card(
+    data: &[ModuleData],
+    os_name: &str,
+    theme_name: &str,
+    no_color: bool,
+    show_logo: bool,
+) {
+    for line in build_output_lines(data, os_name, theme_name, no_color, show_logo) {
+        println!("{line}");
     }
 }

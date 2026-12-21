@@ -36,4 +36,12 @@ pub struct Cli {
     /// Hide the side-by-side ASCII distro logo
     #[arg(long)]
     pub no_logo: bool,
+
+    /// Run in live-updating TUI dashboard mode
+    #[arg(long)]
+    pub live: bool,
+
+    /// Refresh interval in milliseconds for --live mode
+    #[arg(short, long, default_value_t = 1000)]
+    pub interval: u64,
 }

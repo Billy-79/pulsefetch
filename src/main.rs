@@ -2,6 +2,7 @@ mod cli;
 mod config;
 mod modules;
 mod render;
+mod live;
 
 use clap::Parser;
 
@@ -13,6 +14,20 @@ fn main() {
     // 2. Merge precedence: CLI flags override config file values
     let active_theme = args.theme.unwrap_or(cfg.theme);
     let no_color = args.no_color || cfg.no_color;
+
+    // If `--live` is passed, launch the real-time TUI dashboard and exit when the user quits
+    if args.live {
+        if let Err(err) = live::run(
+            &cfg.modules,
+            &active_theme,
+            no_color,
+            !args.no_logo,
+            args.interval,
+        ) {
+            eprintln!("pulsefetch: live mode error: {err}");
+        }
+        return;
+    }
 
     // 3. Collect all system metrics in parallel
     let all_data = modules::collect_all();
