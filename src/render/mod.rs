@@ -101,12 +101,38 @@ fn icon_for(key: &str, value: &str) -> &'static str {
             let os = value.to_lowercase();
             if os.contains("ubuntu") {
                 "" // Ubuntu
-            } else if os.contains("arch") {
-                "󰣇" // Arch Linux
-            } else if os.contains("fedora") {
-                "" // Fedora
+            } else if os.contains("omarchy") || os.contains("cachy") || os.contains("arch") {
+                "󰣇" // Arch Linux (and Arch-based distros without dedicated NF glyphs)
+            } else if os.contains("bazzite") || os.contains("fedora") {
+                "" // Fedora (and Fedora-based Bazzite)
             } else if os.contains("debian") {
                 "" // Debian
+            } else if os.contains("manjaro") {
+                "" // Manjaro
+            } else if os.contains("mint") {
+                "" // Linux Mint
+            } else if os.contains("pop") {
+                "" // Pop!_OS
+            } else if os.contains("suse") {
+                "" // openSUSE
+            } else if os.contains("endeavour") {
+                "" // EndeavourOS
+            } else if os.contains("alpine") {
+                "" // Alpine Linux
+            } else if os.contains("alma") {
+                "" // AlmaLinux
+            } else if os.contains("mx") {
+                "" // MX Linux
+            } else if os.contains("rocky") {
+                "" // Rocky Linux
+            } else if os.contains("zorin") {
+                "" // Zorin OS
+            } else if os.contains("elementary") {
+                "" // elementary OS
+            } else if os.contains("raspberry") || os.contains("raspbian") {
+                "" // Raspberry Pi OS
+            } else if os.contains("nix") {
+                "" // NixOS
             } else if os.contains("macos") || os.contains("darwin") {
                 "" // macOS
             } else if os.contains("windows") {
