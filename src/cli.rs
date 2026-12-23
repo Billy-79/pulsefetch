@@ -44,4 +44,8 @@ pub struct Cli {
     /// Refresh interval in milliseconds for --live mode
     #[arg(short, long, default_value_t = 1000)]
     pub interval: u64,
+
+    /// Override the ASCII logo (ubuntu, arch, fedora, debian, manjaro, mint, macos, windows)
+    #[arg(long)]
+    pub logo: Option<String>,
 }
