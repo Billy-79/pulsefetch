@@ -143,11 +143,18 @@ fn icon_for(key: &str, value: &str) -> &'static str {
         }
         "Kernel" => "", // Gear icon
         "Uptime" => "󰅐", // Clock icon
+        "Packages" => "󰏖", // Package box icon
         "Shell" => "",  // Terminal/Shell icon
+        "Display" => "󰍹",  // Monitor icon
+        "DE" => "󰧨",       // Desktop icon
+        "WM" => "",       // Window icon
+        "Terminal" => "", // Terminal icon
         "CPU" => "",    // Chip icon
         "GPU" => "󰢮",    // Graphics card icon
         "Memory" => "", // RAM icon
+        "Swap" => "󰾴",     // Swap/Exchange icon
         "Disk" => "󰋊",   // Hard drive icon
+        "Locale" => "󰗊",   // Language/Locale icon
         _ => "•",
     }
 }

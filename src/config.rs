@@ -28,11 +28,18 @@ impl Default for Config {
                 "OS".into(),
                 "Kernel".into(),
                 "Uptime".into(),
+                "Packages".into(),
                 "Shell".into(),
+                "Display".into(),
+                "DE".into(),
+                "WM".into(),
+                "Terminal".into(),
                 "CPU".into(),
                 "GPU".into(),
                 "Memory".into(),
+                "Swap".into(),
                 "Disk".into(),
+                "Locale".into(),
             ],
         }
     }
