@@ -6,6 +6,8 @@ use owo_colors::{OwoColorize, Rgb};
 /// Using `Rgb(u8, u8, u8)` gives us full 24-bit TrueColor in modern terminals.
 #[derive(Clone, Copy)]
 pub struct Theme {
+    /// Canonical name of the active theme (used in the card header).
+    pub name: &'static str,
     /// Start color for the header gradient (left side).
     pub grad_start: Rgb,
     /// End color for the header gradient (right side).
@@ -23,6 +25,7 @@ impl Theme {
     pub fn from_name(name: &str) -> Self {
         match name.to_lowercase().as_str() {
             "catppuccin" => Self {
+                name: "catppuccin",
                 grad_start: Rgb(203, 166, 247), // Mauve
                 grad_end: Rgb(137, 180, 250),   // Blue
                 border: Rgb(108, 112, 134),     // Overlay0
@@ -30,6 +33,7 @@ impl Theme {
                 value: Rgb(205, 214, 244),      // Text
             },
             "tokyonight" => Self {
+                name: "tokyonight",
                 grad_start: Rgb(122, 162, 247), // Blue
                 grad_end: Rgb(187, 154, 247),   // Purple
                 border: Rgb(86, 95, 137),       // Comment
@@ -37,6 +41,7 @@ impl Theme {
                 value: Rgb(192, 202, 245),      // Foreground
             },
             "gruvbox" => Self {
+                name: "gruvbox",
                 grad_start: Rgb(254, 128, 25),  // Orange
                 grad_end: Rgb(250, 189, 47),    // Yellow
                 border: Rgb(146, 131, 116),     // Gray
@@ -45,6 +50,7 @@ impl Theme {
             },
             // Default cyberpunk cyan-to-magenta palette
             _ => Self {
+                name: "default",
                 grad_start: Rgb(0, 245, 212),   // Neon Mint
                 grad_end: Rgb(155, 93, 229),    // Electric Purple
                 border: Rgb(90, 98, 115),       // Muted Slate
@@ -121,8 +127,8 @@ fn icon_for(key: &str, value: &str) -> &'static str {
 }
 
 /// Builds the Bento-style card as a list of formatted lines (ready to print solo or next to a logo).
-fn build_card_lines(data: &[ModuleData], theme_name: &str, theme: Theme, no_color: bool) -> Vec<String> {
-    let title = format!(" pulsefetch • {} ", theme_name);
+fn build_card_lines(data: &[ModuleData], theme: Theme, no_color: bool) -> Vec<String> {
+    let title = format!(" pulsefetch • {} ", theme.name);
 
     let max_content_width = data
         .iter()
@@ -203,7 +209,7 @@ pub fn build_output_lines(
     show_logo: bool,
 ) -> Vec<String> {
     let theme = Theme::from_name(theme_name);
-    let card_lines = build_card_lines(data, theme_name, theme, no_color);
+    let card_lines = build_card_lines(data, theme, no_color);
 
     if !show_logo {
         return card_lines;
