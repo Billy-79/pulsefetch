@@ -68,14 +68,22 @@ fn probe_host() -> ModuleData {
     }
 }
 
-/// Detects the operating system name and version (e.g., "Ubuntu 26.04").
+/// Detects full OS name (including LTS/codename from `/etc/os-release`) and CPU architecture.
 fn probe_os() -> ModuleData {
-    let name = System::name().unwrap_or_else(|| "Unknown".into());
-    let version = System::os_version().unwrap_or_default();
+    let pretty = fs::read_to_string("/etc/os-release")
+        .ok()
+        .and_then(|content| {
+            content.lines().find_map(|line| {
+                line.strip_prefix("PRETTY_NAME=")
+                    .map(|v| v.trim_matches('"').to_string())
+            })
+        })
+        .or_else(System::long_os_version)
+        .unwrap_or_else(|| "Unknown OS".into());
 
     ModuleData {
         key: "OS".into(),
-        value: format!("{name} {version}").trim().to_string(),
+        value: format!("{pretty} {}", env::consts::ARCH),
     }
 }
 
@@ -110,19 +118,37 @@ fn probe_uptime() -> ModuleData {
     }
 }
 
-/// Detects the user's login shell from `$SHELL` (e.g., "/usr/bin/bash" -> "bash").
+/// Detects the user's shell name and version (e.g., `bash 5.3.9`).
 fn probe_shell() -> ModuleData {
     let shell_path = env::var("SHELL").unwrap_or_else(|_| "Unknown".into());
-    // Extract just the executable name at the end of the path.
-    let shell_name = Path::new(&shell_path)
-        .file_name()
-        .and_then(|s| s.to_str())
+    let shell_name = shell_path
+        .rsplit('/')
+        .next()
         .unwrap_or(&shell_path)
         .to_string();
 
+    let version = Command::new(&shell_path)
+        .arg("--version")
+        .output()
+        .ok()
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .and_then(|text| {
+            // Grab the first line and extract the version token (e.g., "5.3.9(1)-release" -> "5.3.9")
+            let first_line = text.lines().next()?;
+            first_line
+                .split_whitespace()
+                .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()))
+                .map(|tok| tok.split(['(', '-', ',']).next().unwrap_or(tok).to_string())
+        });
+
+    let value = match version {
+        Some(ver) => format!("{shell_name} {ver}"),
+        None => shell_name,
+    };
+
     ModuleData {
         key: "Shell".into(),
-        value: shell_name,
+        value,
     }
 }
 
@@ -193,17 +219,15 @@ fn probe_memory() -> ModuleData {
     }
 }
 
-/// Detects root filesystem (`/`) disk usage in GiB and percentage.
+/// Detects root disk usage, percentage, and filesystem type (e.g., `ext4`).
 fn probe_disk() -> ModuleData {
     let disks = Disks::new_with_refreshed_list();
-
-    // Prefer the root mount `/`, or fall back to the first detected disk.
-    let target = disks
+    let root = disks
         .iter()
-        .find(|d| d.mount_point() == Path::new("/"))
+        .find(|d| d.mount_point() == std::path::Path::new("/"))
         .or_else(|| disks.first());
 
-    let value = if let Some(disk) = target {
+    let value = if let Some(disk) = root {
         let total = disk.total_space() as f64 / 1_073_741_824.0;
         let avail = disk.available_space() as f64 / 1_073_741_824.0;
         let used = (total - avail).max(0.0);
@@ -212,7 +236,12 @@ fn probe_disk() -> ModuleData {
         } else {
             0.0
         };
-        format!("{used:.1} GiB / {total:.1} GiB ({pct:.0}%)")
+        let fs_type = disk.file_system().to_string_lossy();
+        if fs_type.is_empty() {
+            format!("{used:.2} GiB / {total:.2} GiB ({pct:.0}%)")
+        } else {
+            format!("{used:.2} GiB / {total:.2} GiB ({pct:.0}%) - {fs_type}")
+        }
     } else {
         "Unknown".into()
     };
@@ -281,54 +310,110 @@ fn probe_packages() -> ModuleData {
     }
 }
 
-/// Detects connected display resolution(s) via Linux DRM sysfs (works on both Wayland and X11).
+/// Detects connected display resolution, diagonal size, refresh rate, and type via DRM + EDID.
 fn probe_display() -> ModuleData {
-    let mut resolutions = Vec::new();
+    let mut displays = Vec::new();
 
     if let Ok(entries) = fs::read_dir("/sys/class/drm") {
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
-            let status_path = path.join("status");
-            let modes_path = path.join("modes");
+            let connector = entry.file_name().to_string_lossy().to_string();
 
-            if let Ok(status) = fs::read_to_string(status_path) {
-                if status.trim() == "connected" {
-                    if let Ok(modes) = fs::read_to_string(modes_path) {
-                        if let Some(first_mode) = modes.lines().next() {
-                            if !first_mode.is_empty() {
-                                resolutions.push(first_mode.trim().to_string());
-                            }
-                        }
+            let Ok(status) = fs::read_to_string(path.join("status")) else {
+                continue;
+            };
+            if status.trim() != "connected" {
+                continue;
+            }
+
+            let Some(res) = fs::read_to_string(path.join("modes"))
+                .ok()
+                .and_then(|m| m.lines().next().map(|l| l.trim().to_string()))
+                .filter(|r| !r.is_empty())
+            else {
+                continue;
+            };
+
+            let mut details = res;
+
+            // Parse physical size (inches) and refresh rate (Hz) from raw EDID bytes
+            if let Ok(edid) = fs::read(path.join("edid")) {
+                if edid.len() >= 72 {
+                    let w_cm = edid[21] as f64;
+                    let h_cm = edid[22] as f64;
+                    if w_cm > 0.0 && h_cm > 0.0 {
+                        let inches = (w_cm.hypot(h_cm) / 2.54).round() as u32;
+                        details.push_str(&format!(" in {inches}\""));
+                    }
+
+                    // Detailed Timing Descriptor #1 (bytes 54..72) for refresh rate
+                    let pixel_clock_hz =
+                        u16::from_le_bytes([edid[54], edid[55]]) as f64 * 10_000.0;
+                    let h_active = edid[56] as u32 | (((edid[58] >> 4) as u32) << 8);
+                    let h_blank = edid[57] as u32 | (((edid[58] & 0x0f) as u32) << 8);
+                    let v_active = edid[59] as u32 | (((edid[61] >> 4) as u32) << 8);
+                    let v_blank = edid[60] as u32 | (((edid[61] & 0x0f) as u32) << 8);
+                    let h_total = (h_active + h_blank) as f64;
+                    let v_total = (v_active + v_blank) as f64;
+
+                    if pixel_clock_hz > 0.0 && h_total > 0.0 && v_total > 0.0 {
+                        let hz = (pixel_clock_hz / (h_total * v_total)).round() as u32;
+                        details.push_str(&format!(", {hz} Hz"));
                     }
                 }
             }
+
+            let kind = if connector.contains("eDP") || connector.contains("LVDS") {
+                "[Built-in]"
+            } else {
+                "[External]"
+            };
+            details.push_str(&format!(" {kind}"));
+
+            displays.push(details);
         }
     }
 
-    let value = if resolutions.is_empty() {
-        "Unknown".into()
-    } else {
-        resolutions.join(", ")
-    };
-
     ModuleData {
         key: "Display".into(),
-        value,
+        value: if displays.is_empty() {
+            "Unknown".into()
+        } else {
+            displays.join(", ")
+        },
     }
 }
 
-/// Detects the active Desktop Environment from standard XDG environment variables.
+/// Detects the active Desktop Environment and its version (e.g., `GNOME 50.1`).
 fn probe_de() -> ModuleData {
-    let de = env::var("XDG_CURRENT_DESKTOP")
+    let raw = env::var("XDG_CURRENT_DESKTOP")
         .or_else(|_| env::var("DESKTOP_SESSION"))
         .unwrap_or_else(|_| "Unknown".into());
+    let name = raw.rsplit(':').next().unwrap_or(&raw).to_string();
 
-    // Clean up prefixes like "ubuntu:GNOME" -> "GNOME"
-    let clean = de.rsplit(':').next().unwrap_or(&de).to_string();
+    let version_cmd = match name.to_lowercase().as_str() {
+        "gnome" => Some(("gnome-shell", "--version")),
+        "kde" | "plasma" => Some(("plasmashell", "--version")),
+        "xfce" => Some(("xfce4-session", "--version")),
+        _ => None,
+    };
+
+    let version = version_cmd.and_then(|(bin, arg)| {
+        let out = Command::new(bin).arg(arg).output().ok()?;
+        let text = String::from_utf8(out.stdout).ok()?;
+        text.split_whitespace()
+            .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()))
+            .map(String::from)
+    });
+
+    let value = match version {
+        Some(ver) => format!("{name} {ver}"),
+        None => name,
+    };
 
     ModuleData {
         key: "DE".into(),
-        value: clean,
+        value,
     }
 }
 
@@ -372,23 +457,33 @@ fn probe_wm() -> ModuleData {
     }
 }
 
-/// Detects the active terminal emulator from environment variables.
+/// Detects the active terminal emulator and its version (e.g., `Ptyxis 50.1`).
 fn probe_terminal() -> ModuleData {
-    let term = env::var("TERM_PROGRAM")
+    if let Ok(ver) = env::var("PTYXIS_VERSION") {
+        let value = if ver.is_empty() {
+            "Ptyxis".into()
+        } else {
+            format!("Ptyxis {ver}")
+        };
+        return ModuleData {
+            key: "Terminal".into(),
+            value,
+        };
+    }
+
+    let name = env::var("TERM_PROGRAM")
         .or_else(|_| env::var("TERMINAL_EMULATOR"))
-        .or_else(|_| {
-            // Ptyxis (GNOME's modern terminal) sets PTYXIS_VERSION
-            if env::var("PTYXIS_VERSION").is_ok() {
-                Ok("Ptyxis".into())
-            } else {
-                env::var("TERM")
-            }
-        })
+        .or_else(|_| env::var("TERM"))
         .unwrap_or_else(|_| "Unknown".into());
+
+    let value = match env::var("TERM_PROGRAM_VERSION") {
+        Ok(ver) if !ver.is_empty() => format!("{name} {ver}"),
+        _ => name,
+    };
 
     ModuleData {
         key: "Terminal".into(),
-        value: term,
+        value,
     }
 }
 
