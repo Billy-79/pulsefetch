@@ -223,6 +223,16 @@ fn build_card_lines(data: &[ModuleData], theme: Theme, no_color: bool) -> Vec<St
         }
     }
 
+    if !no_color {
+        // Blank separator line above the swatches
+        let blank = " ".repeat(inner_width);
+        lines.push(format!("{v_bar}{blank}{v_bar}"));
+
+        for swatch_row in build_color_swatch_rows(inner_width) {
+            lines.push(format!("{v_bar}{swatch_row}{v_bar}"));
+        }
+    }
+
     // Bottom border
     let bottom = format!("╰{}╯", "─".repeat(inner_width));
     if no_color {
@@ -232,6 +242,25 @@ fn build_card_lines(data: &[ModuleData], theme: Theme, no_color: bool) -> Vec<St
     }
 
     lines
+}
+
+/// Builds two rows of 8 ANSI color blocks (standard 0..7 and bright 8..15)
+/// padded to match the Bento card's inner width.
+fn build_color_swatch_rows(inner_width: usize) -> [String; 2] {
+    let mut row1 = String::from("  "); // 2-space left margin inside card
+    let mut row2 = String::from("  ");
+
+    for code in 0..8 {
+        row1.push_str(&format!("\x1b[4{code}m   \x1b[0m"));
+        row2.push_str(&format!("\x1b[10{code}m   \x1b[0m"));
+    }
+
+    // Visible width = 2 (left margin) + 8 * 3 (swatches) = 26 columns
+    let pad = " ".repeat(inner_width.saturating_sub(26));
+    row1.push_str(&pad);
+    row2.push_str(&pad);
+
+    [row1, row2]
 }
 
 /// Builds the final rendered lines (Bento card + optional side-by-side logo).
