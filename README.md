@@ -13,7 +13,33 @@ A modern, fast, cross-platform system-information CLI written in Rust. Features 
 
 ## Installation
 
-### 1. Install Rust & Cargo (if not already installed)
+### Option 1: Pre-built Binaries (No Rust Required)
+
+Download the latest release for your platform from the [Releases page](https://github.com/Billy-79/pulsefetch/releases/latest):
+
+**Linux (`x86_64`):**
+```bash
+curl -LO [https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-linux-x86_64.tar.gz](https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-linux-x86_64.tar.gz)
+tar -xzf pulsefetch-linux-x86_64.tar.gz
+sudo mv pulsefetch /usr/local/bin/
+```
+
+**macOS (Apple Silicon / `aarch64`):**
+```bash
+curl -LO [https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-macos-aarch64.tar.gz](https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-macos-aarch64.tar.gz)
+tar -xzf pulsefetch-macos-aarch64.tar.gz
+sudo mv pulsefetch /usr/local/bin/
+```
+
+**Windows (`x86_64`):**
+1. Download `pulsefetch-windows-x86_64.zip` from the [Releases page](https://github.com/Billy-79/pulsefetch/releases/latest).
+2. Extract `pulsefetch.exe` and place it in a folder included in your system `PATH`.
+
+---
+
+### Option 2: From Source (Requires Rust & Cargo)
+
+#### 1. Install Rust & Cargo (if not already installed)
 
 On **Linux / macOS**, install and initialize the Rust toolchain via `rustup`:
 
@@ -24,7 +50,7 @@ source "$HOME/.cargo/env"
 
 On **Windows**, download and run `rustup-init.exe` from [rustup.rs](https://rustup.rs/).
 
-### 2. Build & Install `pulsefetch`
+#### 2. Build & Install `pulsefetch`
 
 ```bash
 git clone [https://github.com/Billy-79/pulsefetch.git](https://github.com/Billy-79/pulsefetch.git)
@@ -32,7 +58,7 @@ cd pulsefetch
 cargo install --path .
 ```
 
-### 3. Ensure `~/.cargo/bin` is in your `$PATH`
+#### 3. Ensure `~/.cargo/bin` is in your `$PATH`
 
 If you get `pulsefetch: command not found` after installing, add Cargo's bin directory to your shell profile (`~/.bashrc` or `~/.zshrc`):
 
