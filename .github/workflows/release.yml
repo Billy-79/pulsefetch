@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: pulsefetch-linux-x86_64.tar.gz
+            bin: pulsefetch
+          - os: macos-latest
+            asset: pulsefetch-macos-aarch64.tar.gz
+            bin: pulsefetch
+          - os: windows-latest
+            asset: pulsefetch-windows-x86_64.zip
+            bin: pulsefetch.exe
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Package (Linux & macOS)
+        if: runner.os != 'Windows'
+        run: tar -czf ${{ matrix.asset }} -C target/release ${{ matrix.bin }}
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path target/release/${{ matrix.bin }} -DestinationPath ${{ matrix.asset }}
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.asset }}
+          generate_release_notes: true
