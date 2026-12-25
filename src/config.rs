@@ -39,6 +39,8 @@ impl Default for Config {
                 "Memory".into(),
                 "Swap".into(),
                 "Disk".into(),
+                "Local IP".into(),
+                "Battery".into(),
                 "Locale".into(),
             ],
         }

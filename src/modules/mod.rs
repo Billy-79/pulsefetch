@@ -1,3 +1,4 @@
+use std::net::UdpSocket;
 use std::fs;
 use serde::Serialize;
 use std::env;
@@ -30,9 +31,11 @@ pub fn collect_all() -> Vec<ModuleData> {
         let mem_handle = s.spawn(probe_memory);
         let swap_handle = s.spawn(probe_swap);
         let disk_handle = s.spawn(probe_disk);
+        let h_local_ip = s.spawn(probe_local_ip);
+        let h_battery = s.spawn(probe_battery);
         let locale_handle = s.spawn(probe_locale);
 
-        vec![
+        let mut modules = vec![
             host_handle.join().unwrap(),
             os_handle.join().unwrap(),
             kernel_handle.join().unwrap(),
@@ -48,8 +51,17 @@ pub fn collect_all() -> Vec<ModuleData> {
             mem_handle.join().unwrap(),
             swap_handle.join().unwrap(),
             disk_handle.join().unwrap(),
-            locale_handle.join().unwrap(),
-        ]
+        ];
+        if let Some(ip) = h_local_ip.join().ok().flatten() {
+            modules.push(ip);
+        }
+        if let Some(bat) = h_battery.join().ok().flatten() {
+            modules.push(bat);
+        }
+        modules.push(locale_handle.join().unwrap());
+
+        modules
+        
     })
 }
 
@@ -536,5 +548,66 @@ fn probe_locale() -> ModuleData {
     ModuleData {
         key: "Locale".into(),
         value: locale,
+    }
+}
+
+/// Detects the primary local IPv4 address (and interface name on Linux).
+fn probe_local_ip() -> Option<ModuleData> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+
+    #[cfg(target_os = "linux")]
+    let iface = fs::read_to_string("/proc/net/route").ok().and_then(|content| {
+        content.lines().skip(1).find_map(|line| {
+            let mut cols = line.split_whitespace();
+            let name = cols.next()?;
+            let dest = cols.next()?;
+            if dest == "00000000" {
+                Some(name.to_string())
+            } else {
+                None
+            }
+        })
+    });
+
+    #[cfg(not(target_os = "linux"))]
+    let iface: Option<String> = None;
+
+    let value = match iface {
+        Some(name) => format!("{ip} ({name})"),
+        None => ip.to_string(),
+    };
+
+    Some(ModuleData {
+        key: "Local IP".into(),
+        value,
+    })
+}
+
+/// Detects laptop battery percentage and charging status; returns None on desktops.
+fn probe_battery() -> Option<ModuleData> {
+    #[cfg(target_os = "linux")]
+    {
+        let entries = fs::read_dir("/sys/class/power_supply").ok()?;
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("BAT") {
+                let path = entry.path();
+                let capacity = fs::read_to_string(path.join("capacity")).ok()?;
+                let status = fs::read_to_string(path.join("status"))
+                    .unwrap_or_else(|_| "Unknown".into());
+                return Some(ModuleData {
+                    key: "Battery".into(),
+                    value: format!("{}% [{}]", capacity.trim(), status.trim()),
+                });
+            }
+        }
+        None
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
     }
 }

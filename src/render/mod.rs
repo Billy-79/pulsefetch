@@ -154,6 +154,8 @@ fn icon_for(key: &str, value: &str) -> &'static str {
         "Memory" => "", // RAM icon
         "Swap" => "󰾴",     // Swap/Exchange icon
         "Disk" => "󰋊",   // Hard drive icon
+        "Local IP" => "󰩟",
+        "Battery" => "󰁹",
         "Locale" => "󰗊",   // Language/Locale icon
         _ => "•",
     }
