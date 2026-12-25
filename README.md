@@ -1,6 +1,12 @@
 # pulsefetch
 
+[![CI](https://github.com/Billy-79/pulsefetch/actions/workflows/ci.yml/badge.svg)](https://github.com/Billy-79/pulsefetch/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Billy-79/pulsefetch)](https://github.com/Billy-79/pulsefetch/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A modern, fast, cross-platform system-information CLI written in Rust. Features 16 parallel system probes, a Bento-box card layout with 24-bit TrueColor gradients, built-in themes, multi-distro ASCII/Unicode logos, declarative TOML configuration, and an interactive `--live` TUI dashboard.
+
+![pulsefetch screenshot](assets/screenshot.png)
 
 ## Features
 
@@ -103,3 +109,7 @@ modules = [
 ```
 
 CLI flags always override values set in `config.toml`.
+
+## License
+
+MIT — see [LICENSE](LICENSE) for details.
