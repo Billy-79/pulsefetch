@@ -3,6 +3,17 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+/// Optional user-defined 24-bit TrueColor palette from `[custom_theme]` in `config.toml`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CustomTheme {
+    pub name: Option<String>,
+    pub grad_start: String,
+    pub grad_end: String,
+    pub border: String,
+    pub key: String,
+    pub value: String,
+}
+
 /// Represents the user's configuration loaded from `~/.config/pulsefetch/config.toml`.
 ///
 /// - `Deserialize` allows `toml::from_str` to populate this struct automatically.
@@ -16,12 +27,15 @@ pub struct Config {
     pub no_color: bool,
     /// Ordered list of modules to display (lets users hide or reorder rows).
     pub modules: Vec<String>,
+    /// Optional custom hex color palette.
+    pub custom_theme: Option<CustomTheme>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
             theme: "default".to_string(),
+            custom_theme: None,
             no_color: false,
             modules: vec![
                 "Host".into(),

@@ -12,6 +12,7 @@ fn main() {
     let cfg = config::Config::load();
 
     // 2. Merge precedence: CLI flags override config file values
+    let cli_theme_override = args.theme.is_some();
     let active_theme = args.theme.unwrap_or(cfg.theme);
     let no_color = args.no_color || cfg.no_color;
 
@@ -60,5 +61,18 @@ fn main() {
             .unwrap_or("Linux")
     });
 
-    render::render_card(&data, os_name, &active_theme, no_color, !args.no_logo);
+    let custom_theme = if cli_theme_override {
+        None
+    } else {
+        cfg.custom_theme.as_ref()
+    };
+
+    render::render_card(
+        &data, 
+        os_name, 
+        &active_theme, 
+        custom_theme,
+        no_color, 
+        !args.no_logo
+    );
 }

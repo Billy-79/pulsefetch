@@ -1,13 +1,14 @@
 mod logo;
 use crate::modules::ModuleData;
 use owo_colors::{OwoColorize, Rgb};
+use crate::config::CustomTheme;
 
 /// Holds the RGB color palette for a theme.
 /// Using `Rgb(u8, u8, u8)` gives us full 24-bit TrueColor in modern terminals.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Theme {
     /// Canonical name of the active theme (used in the card header).
-    pub name: &'static str,
+    pub name: String,
     /// Start color for the header gradient (left side).
     pub grad_start: Rgb,
     /// End color for the header gradient (right side).
@@ -25,7 +26,7 @@ impl Theme {
     pub fn from_name(name: &str) -> Self {
         match name.to_lowercase().as_str() {
             "catppuccin" => Self {
-                name: "catppuccin",
+                name: "catppuccin".into(),
                 grad_start: Rgb(203, 166, 247), // Mauve
                 grad_end: Rgb(137, 180, 250),   // Blue
                 border: Rgb(108, 112, 134),     // Overlay0
@@ -33,7 +34,7 @@ impl Theme {
                 value: Rgb(205, 214, 244),      // Text
             },
             "tokyonight" => Self {
-                name: "tokyonight",
+                name: "tokyonight".into(),
                 grad_start: Rgb(122, 162, 247), // Blue
                 grad_end: Rgb(187, 154, 247),   // Purple
                 border: Rgb(86, 95, 137),       // Comment
@@ -41,7 +42,7 @@ impl Theme {
                 value: Rgb(192, 202, 245),      // Foreground
             },
             "gruvbox" => Self {
-                name: "gruvbox",
+                name: "gruvbox".into(),
                 grad_start: Rgb(254, 128, 25),  // Orange
                 grad_end: Rgb(250, 189, 47),    // Yellow
                 border: Rgb(146, 131, 116),     // Gray
@@ -50,7 +51,7 @@ impl Theme {
             },
             // Default cyberpunk cyan-to-magenta palette
             _ => Self {
-                name: "default",
+                name: "default".into(),
                 grad_start: Rgb(0, 245, 212),   // Neon Mint
                 grad_end: Rgb(155, 93, 229),    // Electric Purple
                 border: Rgb(90, 98, 115),       // Muted Slate
@@ -59,6 +60,30 @@ impl Theme {
             },
         }
     }
+    /// Builds a `Theme` from a `[custom_theme]` hex palette in `config.toml`.
+    /// Returns `None` if any hex string is invalid.
+    pub fn from_custom(custom: &CustomTheme) -> Option<Self> {
+        Some(Self {
+            name: custom.name.clone().unwrap_or_else(|| "custom".into()),
+            grad_start: parse_hex(&custom.grad_start)?,
+            grad_end: parse_hex(&custom.grad_end)?,
+            border: parse_hex(&custom.border)?,
+            key: parse_hex(&custom.key)?,
+            value: parse_hex(&custom.value)?,
+        })
+    }
+}
+
+/// Parses a `#RRGGBB` or `RRGGBB` hex string into an `Rgb` color.
+fn parse_hex(hex: &str) -> Option<Rgb> {
+    let h = hex.trim().trim_start_matches('#');
+    if h.len() != 6 {
+        return None;
+    }
+    let r = u8::from_str_radix(&h[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&h[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&h[4..6], 16).ok()?;
+    Some(Rgb(r, g, b))
 }
 
 /// Linearly interpolates between two RGB colors across the characters of `text`.
@@ -162,7 +187,7 @@ fn icon_for(key: &str, value: &str) -> &'static str {
 }
 
 /// Builds the Bento-style card as a list of formatted lines (ready to print solo or next to a logo).
-fn build_card_lines(data: &[ModuleData], theme: Theme, no_color: bool) -> Vec<String> {
+fn build_card_lines(data: &[ModuleData], theme: &Theme, no_color: bool) -> Vec<String> {
     let title = format!(" pulsefetch • {} ", theme.name);
 
     let max_content_width = data
@@ -273,7 +298,17 @@ pub fn build_output_lines(
     show_logo: bool,
 ) -> Vec<String> {
     let theme = Theme::from_name(theme_name);
-    let card_lines = build_card_lines(data, theme, no_color);
+    build_output_lines_with_theme(data, os_name, theme, no_color, show_logo)
+}
+
+fn build_output_lines_with_theme(
+    data: &[ModuleData],
+    os_name: &str,
+    theme: Theme,
+    no_color: bool,
+    show_logo: bool,
+) -> Vec<String> {
+    let card_lines = build_card_lines(data, &theme, no_color);
 
     if !show_logo {
         return card_lines;
@@ -312,10 +347,15 @@ pub fn render_card(
     data: &[ModuleData],
     os_name: &str,
     theme_name: &str,
+    custom_theme: Option<&CustomTheme>,
     no_color: bool,
     show_logo: bool,
 ) {
-    for line in build_output_lines(data, os_name, theme_name, no_color, show_logo) {
+    let theme = custom_theme
+        .and_then(Theme::from_custom)
+        .unwrap_or_else(|| Theme::from_name(theme_name));
+
+    for line in build_output_lines_with_theme(data, os_name, theme, no_color, show_logo) {
         println!("{line}");
     }
 }
