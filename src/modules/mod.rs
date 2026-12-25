@@ -151,21 +151,41 @@ fn probe_shell() -> ModuleData {
     }
 }
 
-/// Detects the CPU model name and logical thread count.
+/// Detects CPU brand, logical core count, and clock speed in GHz.
 fn probe_cpu() -> ModuleData {
     let mut sys = System::new();
     sys.refresh_cpu_all();
 
-    let brand = sys
-        .cpus()
+    let cpus = sys.cpus();
+    let brand = cpus
         .first()
         .map(|c| c.brand().trim().to_string())
+        .filter(|b| !b.is_empty())
         .unwrap_or_else(|| "Unknown CPU".into());
-    let cores = sys.cpus().len();
+
+    let cores = cpus.len();
+
+    // Prefer Linux hardware max frequency (kHz -> GHz) to match fastfetch;
+    // fall back to sysinfo's reported frequency (MHz -> GHz) on macOS/Windows.
+    let ghz = fs::read_to_string("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|&khz| khz > 0.0)
+        .map(|khz| khz / 1_000_000.0)
+        .or_else(|| {
+            cpus.first()
+                .map(|c| c.frequency() as f64 / 1_000.0)
+                .filter(|&g| g > 0.0)
+        });
+
+    let value = match ghz {
+        Some(g) => format!("{brand} ({cores}) @ {g:.2} GHz"),
+        None => format!("{brand} ({cores})"),
+    };
 
     ModuleData {
         key: "CPU".into(),
-        value: format!("{brand} ({cores} threads)"),
+        value,
     }
 }
 
