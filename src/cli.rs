@@ -48,4 +48,8 @@ pub struct Cli {
     /// Override the ASCII logo (ubuntu, arch, fedora, debian, manjaro, mint, macos, windows)
     #[arg(long)]
     pub logo: Option<String>,
+
+    /// Show inline usage progress bars for Memory, Swap, and Disk
+    #[arg(long)]
+    pub bars: bool,
 }

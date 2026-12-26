@@ -186,13 +186,41 @@ fn icon_for(key: &str, value: &str) -> &'static str {
     }
 }
 
+/// Extracts the `(N%)` percentage from Memory, Swap, or Disk module values.
+fn bar_percentage(item: &ModuleData) -> Option<u8> {
+    if !matches!(item.key.as_str(), "Memory" | "Swap" | "Disk") {
+        return None;
+    }
+    let start = item.value.find('(')?;
+    let end = item.value[start..].find("%)")? + start;
+    item.value[start + 1..end].trim().parse::<u8>().ok()
+}
+
+/// Renders a 10-cell Unicode progress bar (`██░░░░░░░░`).
+fn render_bar(pct: u8, theme: &Theme, no_color: bool) -> String {
+    let filled = ((pct.min(100) as usize) * 10 + 50) / 100;
+    let empty = 10 - filled;
+    if no_color {
+        format!("{}{}", "█".repeat(filled), "░".repeat(empty))
+    } else {
+        format!(
+            "{}{}",
+            "█".repeat(filled).color(theme.key),
+            "░".repeat(empty).color(theme.border)
+        )
+    }
+}
+
 /// Builds the Bento-style card as a list of formatted lines (ready to print solo or next to a logo).
-fn build_card_lines(data: &[ModuleData], theme: &Theme, no_color: bool) -> Vec<String> {
+fn build_card_lines(data: &[ModuleData], theme: &Theme, no_color: bool, show_bars: bool) -> Vec<String> {
     let title = format!(" pulsefetch • {} ", theme.name);
 
     let max_content_width = data
         .iter()
-        .map(|item| 1 + 2 + 8 + 2 + item.value.chars().count())
+        .map(|item| {
+            let extra = if show_bars && bar_percentage(item).is_some() { 12 } else { 0 };
+            1 + 2 + 8 + 2 + item.value.chars().count() + extra
+        })
         .max()
         .unwrap_or(30)
         .max(title.chars().count() + 4);
@@ -227,19 +255,25 @@ fn build_card_lines(data: &[ModuleData], theme: &Theme, no_color: bool) -> Vec<S
     // Content rows
     for item in data {
         let icon = icon_for(&item.key, &item.value);
-        let visible_len = 1 + 2 + 8 + 2 + item.value.chars().count();
+        let bar_pct = if show_bars { bar_percentage(item) } else { None };
+        let extra = if bar_pct.is_some() { 12 } else { 0 };
+        let visible_len = 1 + 2 + 8 + 2 + item.value.chars().count() + extra;
         let pad_right = inner_width.saturating_sub(visible_len + 2);
+        let bar_suffix = match bar_pct {
+            Some(pct) => format!("  {}", render_bar(pct, theme, no_color)),
+            None => String::new(),
+        };
 
         if no_color {
             lines.push(format!(
-                "{v_bar}  {icon}  {:<8}  {}{} {v_bar}",
+                "{v_bar}  {icon}  {:<8}  {}{bar_suffix}{} {v_bar}",
                 item.key,
                 item.value,
                 " ".repeat(pad_right.saturating_sub(1))
             ));
         } else {
             lines.push(format!(
-                "{v_bar}  {}  {}  {}{} {v_bar}",
+                "{v_bar}  {}  {}  {}{bar_suffix}{} {v_bar}",
                 icon.color(theme.key),
                 format!("{:<8}", item.key).color(theme.key).bold(),
                 item.value.color(theme.value),
@@ -298,7 +332,7 @@ pub fn build_output_lines(
     show_logo: bool,
 ) -> Vec<String> {
     let theme = Theme::from_name(theme_name);
-    build_output_lines_with_theme(data, os_name, theme, no_color, show_logo)
+    build_output_lines_with_theme(data, os_name, theme, no_color, show_logo, false)
 }
 
 fn build_output_lines_with_theme(
@@ -307,8 +341,9 @@ fn build_output_lines_with_theme(
     theme: Theme,
     no_color: bool,
     show_logo: bool,
+    show_bars: bool,
 ) -> Vec<String> {
-    let card_lines = build_card_lines(data, &theme, no_color);
+    let card_lines = build_card_lines(data, &theme, no_color, show_bars);
 
     if !show_logo {
         return card_lines;
@@ -350,12 +385,20 @@ pub fn render_card(
     custom_theme: Option<&CustomTheme>,
     no_color: bool,
     show_logo: bool,
+    show_bars: bool,
 ) {
     let theme = custom_theme
         .and_then(Theme::from_custom)
         .unwrap_or_else(|| Theme::from_name(theme_name));
 
-    for line in build_output_lines_with_theme(data, os_name, theme, no_color, show_logo) {
+    for line in build_output_lines_with_theme(
+        data, 
+        os_name, 
+        theme, 
+        no_color, 
+        show_logo, 
+        show_bars,
+    ) {
         println!("{line}");
     }
 }

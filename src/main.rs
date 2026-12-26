@@ -15,6 +15,7 @@ fn main() {
     let cli_theme_override = args.theme.is_some();
     let active_theme = args.theme.unwrap_or(cfg.theme);
     let no_color = args.no_color || cfg.no_color;
+    let show_bars = args.bars || cfg.show_bars;
 
     // If `--live` is passed, launch the real-time TUI dashboard and exit when the user quits
     if args.live {
@@ -73,6 +74,7 @@ fn main() {
         &active_theme, 
         custom_theme,
         no_color, 
-        !args.no_logo
+        !args.no_logo,
+        show_bars,
     );
 }

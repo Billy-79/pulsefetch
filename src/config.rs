@@ -29,6 +29,8 @@ pub struct Config {
     pub modules: Vec<String>,
     /// Optional custom hex color palette.
     pub custom_theme: Option<CustomTheme>,
+    /// Whether to display inline usage progress bars for Memory, Swap, and Disk.
+    pub show_bars: bool,
 }
 
 impl Default for Config {
@@ -37,6 +39,7 @@ impl Default for Config {
             theme: "default".to_string(),
             custom_theme: None,
             no_color: false,
+            show_bars: false,
             modules: vec![
                 "Host".into(),
                 "OS".into(),
