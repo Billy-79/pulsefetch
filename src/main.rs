@@ -15,7 +15,7 @@ fn main() {
     let cli_theme_override = args.theme.is_some();
     let active_theme = args.theme.unwrap_or(cfg.theme);
     let no_color = args.no_color || cfg.no_color;
-    let show_bars = args.bars || cfg.show_bars;
+    let show_bars = !args.no_bars && cfg.show_bars;
     let custom_theme = if cli_theme_override {
         None
     } else {

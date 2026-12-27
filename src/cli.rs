@@ -49,7 +49,7 @@ pub struct Cli {
     #[arg(long)]
     pub logo: Option<String>,
 
-    /// Show inline usage progress bars for Memory, Swap, and Disk
+    /// Hide inline usage progress bars for Memory, Swap, and Disk
     #[arg(long)]
-    pub bars: bool,
+    pub no_bars: bool,
 }

@@ -39,7 +39,7 @@ impl Default for Config {
             theme: "default".to_string(),
             custom_theme: None,
             no_color: false,
-            show_bars: false,
+            show_bars: true,
             modules: vec![
                 "Host".into(),
                 "OS".into(),
