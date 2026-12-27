@@ -16,14 +16,22 @@ fn main() {
     let active_theme = args.theme.unwrap_or(cfg.theme);
     let no_color = args.no_color || cfg.no_color;
     let show_bars = args.bars || cfg.show_bars;
+    let custom_theme = if cli_theme_override {
+        None
+    } else {
+        cfg.custom_theme.as_ref()
+    };
 
     // If `--live` is passed, launch the real-time TUI dashboard and exit when the user quits
     if args.live {
         if let Err(err) = live::run(
             &cfg.modules,
             &active_theme,
+            custom_theme,
+            args.logo.as_deref(),
             no_color,
             !args.no_logo,
+            show_bars,
             args.interval,
         ) {
             eprintln!("pulsefetch: live mode error: {err}");
@@ -61,12 +69,6 @@ fn main() {
             .map(|item| item.value.as_str())
             .unwrap_or("Linux")
     });
-
-    let custom_theme = if cli_theme_override {
-        None
-    } else {
-        cfg.custom_theme.as_ref()
-    };
 
     render::render_card(
         &data, 

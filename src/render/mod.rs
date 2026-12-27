@@ -328,11 +328,15 @@ pub fn build_output_lines(
     data: &[ModuleData],
     os_name: &str,
     theme_name: &str,
+    custom_theme: Option<&CustomTheme>,
     no_color: bool,
     show_logo: bool,
+    show_bars: bool,
 ) -> Vec<String> {
-    let theme = Theme::from_name(theme_name);
-    build_output_lines_with_theme(data, os_name, theme, no_color, show_logo, false)
+    let theme = custom_theme
+        .and_then(Theme::from_custom)
+        .unwrap_or_else(|| Theme::from_name(theme_name));
+    build_output_lines_with_theme(data, os_name, theme, no_color, show_logo, show_bars)
 }
 
 fn build_output_lines_with_theme(
