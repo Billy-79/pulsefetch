@@ -4,16 +4,27 @@
 [![Release](https://img.shields.io/github/v/release/Billy-79/pulsefetch)](https://github.com/Billy-79/pulsefetch/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A modern, fast, cross-platform system-information CLI written in Rust. Features 16 parallel system probes, a Bento-box card layout with 24-bit TrueColor gradients, built-in themes, multi-distro ASCII/Unicode logos, declarative TOML configuration, and an interactive `--live` TUI dashboard.
+A modern, fast, cross-platform system-information CLI written in Rust. Features 18 parallel system probes, a Bento-box card layout with 24-bit TrueColor gradients, inline usage progress bars, ANSI color palette swatches, built-in and custom hex themes, multi-distro ASCII/Unicode logos, declarative TOML configuration, and an interactive `--live` TUI dashboard.
 
 ![pulsefetch screenshot](assets/screenshot.png)
 
+## Screenshots
+
+| Live TUI Dashboard (`--live`) | Gruvbox (`--theme gruvbox`) |
+| :---: | :---: |
+| ![Live Mode](assets/live.png) | ![Gruvbox Theme](assets/gruvbox.png) |
+
+| Custom Hex Theme ([`dracula` via `config.toml`](#configuration)) | Compact Mode (`--no-logo --no-bars`) |
+| :---: | :---: |
+| ![Dracula Custom Theme](assets/dracula.png) | ![Compact Mode](assets/compact.png) |
+
 ## Features
 
-- **16 Parallel Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, GPU, Memory, Swap, Disk, and Locale concurrently via `std::thread::scope`.
-- **Bento-Box Layout & TrueColor Gradients:** Dynamically sized rounded cards with 24-bit RGB gradients and Nerd Font distro icons.
-- **Built-in Themes:** `default`, `catppuccin`, `tokyonight`, and `gruvbox`.
-- **Interactive `--live` Mode:** Real-time TUI dashboard with instant keyboard controls (`q`/`Esc` to quit, `t` to cycle themes, `l` to toggle logo).
+- **18 Parallel Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, GPU, Memory, Swap, Disk, Local IP, Battery (auto-hidden on desktops), and Locale concurrently via `std::thread::scope`.
+- **Bento-Box Layout & TrueColor Gradients:** Dynamically sized rounded cards with 24-bit RGB gradients, Nerd Font distro icons, and 16-color ANSI palette swatches.
+- **Inline Usage Progress Bars:** 10-cell Unicode progress bars (`██░░░░░░░░`) for Memory, Swap, and Disk—enabled by default and toggleable via `--no-bars` or `config.toml`.
+- **Built-in & Custom Hex Themes:** Ships with `default`, `catppuccin`, `tokyonight`, and `gruvbox`, plus full 24-bit TrueColor `[custom_theme]` support in `config.toml`.
+- **Interactive `--live` Mode:** Real-time TUI dashboard with instant keyboard controls (`q`/`Esc` to quit, `t` to cycle themes, `b` to toggle bars, `l` to toggle logo).
 - **Multi-Distro Logos:** Auto-detects 20+ Linux distros, macOS, and Windows—or override with `--logo <name>`.
 - **Declarative Config & JSON Output:** Customize defaults via `~/.config/pulsefetch/config.toml` or export structured data with `--json`.
 
@@ -76,11 +87,12 @@ source ~/.bashrc
 ## Usage
 
 ```bash
-pulsefetch                          # Standard run
+pulsefetch                          # Standard run (with progress bars)
 pulsefetch --theme tokyonight       # Override theme
 pulsefetch --logo nixos             # Override distro logo
+pulsefetch --no-bars                # Hide Memory/Swap/Disk progress bars
 pulsefetch --no-logo                # Compact card-only mode
-pulsefetch --no-color               # Plain text output
+pulsefetch --no-color               # Plain text output (hides swatches)
 pulsefetch --json                   # Machine-readable JSON output
 pulsefetch --live                   # Interactive real-time TUI dashboard
 pulsefetch --live --interval 500    # Custom refresh rate (ms)
@@ -91,24 +103,78 @@ pulsefetch --live --interval 500    # Custom refresh rate (ms)
 | Key | Action |
 | :--- | :--- |
 | `q` / `Esc` / `Ctrl+C` | Quit |
-| `t` | Cycle color themes |
+| `t` | Cycle color themes (including `[custom_theme]` if configured) |
+| `b` | Toggle usage progress bars |
 | `l` | Toggle ASCII logo |
 
 ## Configuration
 
-Create `~/.config/pulsefetch/config.toml` to set your preferred defaults and module order:
+`pulsefetch` reads optional settings from `$XDG_CONFIG_HOME/pulsefetch/config.toml` (or `~/.config/pulsefetch/config.toml`). CLI flags always override values set in `config.toml`.
+
+### Available Options
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `theme` | `string` | `"default"` | Built-in color theme: `"default"`, `"catppuccin"`, `"tokyonight"`, or `"gruvbox"`. |
+| `no_color` | `bool` | `false` | Disable ANSI colors and color palette swatches by default. |
+| `show_bars` | `bool` | `true` | Show inline 10-cell usage progress bars for `Memory`, `Swap`, and `Disk`. |
+| `modules` | `string[]` | *all 18 modules* | Ordered list of modules to display (case-insensitive; omit any to hide them). |
+| `[custom_theme]` | `table` | *none* | Optional 24-bit TrueColor hex palette. Overrides `theme` unless `--theme` is passed on the CLI. |
+
+### `[custom_theme]` Fields
+
+| Field | Required | Format | Description |
+| :--- | :---: | :--- | :--- |
+| `name` | No | `string` | Label shown in the Bento card header (defaults to `"custom"`). |
+| `grad_start` | Yes | `"#RRGGBB"` | Left start color of the header gradient. |
+| `grad_end` | Yes | `"#RRGGBB"` | Right end color of the header gradient. |
+| `border` | Yes | `"#RRGGBB"` | Box border and empty progress-bar cell color. |
+| `key` | Yes | `"#RRGGBB"` | Module icons, labels, and filled progress-bar cell color. |
+| `value` | Yes | `"#RRGGBB"` | System metric value text color. |
+
+### Full Example (`~/.config/pulsefetch/config.toml`)
 
 ```toml
+# Built-in theme: "default", "catppuccin", "tokyonight", or "gruvbox"
 theme = "catppuccin"
-no_color = false
-modules = [
-  "Host", "OS", "Kernel", "Uptime", "Packages", "Shell",
-  "Display", "DE", "WM", "Terminal", "CPU", "GPU",
-  "Memory", "Swap", "Disk", "Locale"
-]
-```
 
-CLI flags always override values set in `config.toml`.
+# Disable ANSI colors and swatches
+no_color = false
+
+# Show inline usage progress bars for Memory, Swap, and Disk
+show_bars = true
+
+# Reorder or remove any modules you don't want displayed
+modules = [
+  "Host",
+  "OS",
+  "Kernel",
+  "Uptime",
+  "Packages",
+  "Shell",
+  "Display",
+  "DE",
+  "WM",
+  "Terminal",
+  "CPU",
+  "GPU",
+  "Memory",
+  "Swap",
+  "Disk",
+  "Local IP",
+  "Battery",
+  "Locale",
+]
+
+# Optional: define your own 24-bit TrueColor hex theme (e.g., Dracula)
+[custom_theme]
+name = "dracula"
+grad_start = "#ff79c6"
+grad_end = "#8be9fd"
+border = "#6272a4"
+key = "#50fa7b"
+value = "#f8f8f2"
+```
 
 ## License
 
