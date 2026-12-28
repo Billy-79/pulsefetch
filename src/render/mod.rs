@@ -361,6 +361,7 @@ fn build_color_swatch_rows(inner_width: usize) -> [String; 2] {
 pub fn build_output_lines(
     data: &[ModuleData],
     os_name: &str,
+    logo_file: Option<&str>,
     theme_name: &str,
     custom_theme: Option<&CustomTheme>,
     no_color: bool,
@@ -371,12 +372,13 @@ pub fn build_output_lines(
     let theme = custom_theme
         .and_then(Theme::from_custom)
         .unwrap_or_else(|| Theme::from_name(theme_name));
-    build_output_lines_with_theme(data, os_name, theme, no_color, show_logo, show_bars, ascii)
+    build_output_lines_with_theme(data, os_name, logo_file, theme, no_color, show_logo, show_bars, ascii)
 }
 
 fn build_output_lines_with_theme(
     data: &[ModuleData],
     os_name: &str,
+    logo_file: Option<&str>,
     theme: Theme,
     no_color: bool,
     show_logo: bool,
@@ -389,7 +391,10 @@ fn build_output_lines_with_theme(
         return card_lines;
     }
 
-    let (logo_lines, logo_width) = logo::render_logo(os_name, theme, no_color);
+    let (logo_lines, logo_width) = logo_file
+        .and_then(|path| logo::render_logo_file(path, &theme, no_color))
+        .unwrap_or_else(|| logo::render_logo(os_name, theme, no_color));
+    
     let total_rows = logo_lines.len().max(card_lines.len());
 
     let logo_offset = (total_rows - logo_lines.len()) / 2;
@@ -421,6 +426,7 @@ fn build_output_lines_with_theme(
 pub fn render_card(
     data: &[ModuleData],
     os_name: &str,
+    logo_file: Option<&str>,
     theme_name: &str,
     custom_theme: Option<&CustomTheme>,
     no_color: bool,
@@ -434,7 +440,8 @@ pub fn render_card(
 
     for line in build_output_lines_with_theme(
         data, 
-        os_name, 
+        os_name,
+        logo_file,
         theme, 
         no_color, 
         show_logo, 

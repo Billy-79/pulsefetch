@@ -56,4 +56,8 @@ pub struct Cli {
     /// Use pure ASCII icons, borders, and progress bars (no Nerd Font required)
     #[arg(long)]
     pub ascii: bool,
+
+    /// Path to a custom ASCII/text art file to use as the logo
+    #[arg(long)]
+    pub logo_file: Option<String>,
 }

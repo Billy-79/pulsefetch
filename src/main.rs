@@ -17,6 +17,7 @@ fn main() {
     let no_color = args.no_color || cfg.no_color;
     let show_bars = !args.no_bars && cfg.show_bars;
     let ascii = args.ascii || cfg.ascii_icons;
+    let logo_file = args.logo_file.or(cfg.logo_path);
     let custom_theme = if cli_theme_override {
         None
     } else {
@@ -30,6 +31,7 @@ fn main() {
             &active_theme,
             custom_theme,
             args.logo.as_deref(),
+            logo_file.as_deref(),
             no_color,
             !args.no_logo,
             show_bars,
@@ -74,7 +76,8 @@ fn main() {
 
     render::render_card(
         &data, 
-        os_name, 
+        os_name,
+        logo_file.as_deref(),
         &active_theme, 
         custom_theme,
         no_color, 

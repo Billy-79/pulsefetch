@@ -33,6 +33,8 @@ pub struct Config {
     pub show_bars: bool,
     /// Whether to use pure ASCII icons, borders, and bars instead of Nerd Fonts/Unicode.
     pub ascii_icons: bool,
+    /// Optional path to a custom ASCII logo text file (supports `~/`).
+    pub logo_path: Option<String>,
 }
 
 impl Default for Config {
@@ -43,6 +45,7 @@ impl Default for Config {
             no_color: false,
             show_bars: true,
             ascii_icons: false,
+            logo_path: None,
             modules: vec![
                 "Host".into(),
                 "OS".into(),

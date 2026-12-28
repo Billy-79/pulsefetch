@@ -40,6 +40,7 @@ pub fn run(
     initial_theme: &str,
     custom_theme: Option<&CustomTheme>,
     logo_override: Option<&str>,
+    logo_file: Option<&str>,
     no_color: bool,
     initial_show_logo: bool,
     initial_show_bars: bool,
@@ -92,7 +93,8 @@ pub fn run(
         // 2. Render frame in place from top-left (0, 0)
         let lines = render::build_output_lines(
             &data, 
-            os_name, 
+            os_name,
+            logo_file,
             active_theme, 
             active_custom, 
             no_color, 

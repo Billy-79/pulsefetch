@@ -552,3 +552,58 @@ pub fn render_logo(os_name: &str, theme: Theme, no_color: bool) -> (Vec<String>,
 
     (styled, width)
 }
+
+/// Loads a custom ASCII logo from `path` (expanding a leading `~/`), pads all lines
+/// to a uniform width, and applies the active theme's vertical gradient.
+pub fn render_logo_file(path: &str, theme: &Theme, no_color: bool) -> Option<(Vec<String>, usize)> {
+    let expanded = if let Some(rest) = path.strip_prefix("~/") {
+        std::env::var("HOME")
+            .map(|home| std::path::PathBuf::from(home).join(rest))
+            .unwrap_or_else(|_| std::path::PathBuf::from(path))
+    } else {
+        std::path::PathBuf::from(path)
+    };
+
+    let content = std::fs::read_to_string(&expanded).ok()?;
+    let raw_lines: Vec<&str> = content.lines().collect();
+    if raw_lines.is_empty() {
+        return None;
+    }
+
+    let width = raw_lines
+        .iter()
+        .map(|l| l.chars().count())
+        .max()
+        .unwrap_or(0);
+    let total = raw_lines.len().max(1);
+
+    let rendered = raw_lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| {
+            let pad = " ".repeat(width.saturating_sub(line.chars().count()));
+            let padded = format!("{line}{pad}");
+            if no_color {
+                padded
+            } else {
+                let t = if total > 1 {
+                    i as f32 / (total - 1) as f32
+                } else {
+                    0.0
+                };
+                let r = (theme.grad_start.0 as f32
+                    + (theme.grad_end.0 as f32 - theme.grad_start.0 as f32) * t)
+                    .round() as u8;
+                let g = (theme.grad_start.1 as f32
+                    + (theme.grad_end.1 as f32 - theme.grad_start.1 as f32) * t)
+                    .round() as u8;
+                let b = (theme.grad_start.2 as f32
+                    + (theme.grad_end.2 as f32 - theme.grad_start.2 as f32) * t)
+                    .round() as u8;
+                format!("{}", padded.color(Rgb(r, g, b)))
+            }
+        })
+        .collect();
+
+    Some((rendered, width))
+}
