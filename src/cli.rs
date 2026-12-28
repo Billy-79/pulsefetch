@@ -52,4 +52,8 @@ pub struct Cli {
     /// Hide inline usage progress bars for Memory, Swap, and Disk
     #[arg(long)]
     pub no_bars: bool,
+
+    /// Use pure ASCII icons, borders, and progress bars (no Nerd Font required)
+    #[arg(long)]
+    pub ascii: bool,
 }

@@ -31,6 +31,8 @@ pub struct Config {
     pub custom_theme: Option<CustomTheme>,
     /// Whether to display inline usage progress bars for Memory, Swap, and Disk.
     pub show_bars: bool,
+    /// Whether to use pure ASCII icons, borders, and bars instead of Nerd Fonts/Unicode.
+    pub ascii_icons: bool,
 }
 
 impl Default for Config {
@@ -40,6 +42,7 @@ impl Default for Config {
             custom_theme: None,
             no_color: false,
             show_bars: true,
+            ascii_icons: false,
             modules: vec![
                 "Host".into(),
                 "OS".into(),

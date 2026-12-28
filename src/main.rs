@@ -16,6 +16,7 @@ fn main() {
     let active_theme = args.theme.unwrap_or(cfg.theme);
     let no_color = args.no_color || cfg.no_color;
     let show_bars = !args.no_bars && cfg.show_bars;
+    let ascii = args.ascii || cfg.ascii_icons;
     let custom_theme = if cli_theme_override {
         None
     } else {
@@ -32,7 +33,8 @@ fn main() {
             no_color,
             !args.no_logo,
             show_bars,
-            args.interval,
+            ascii,
+            args.interval,            
         ) {
             eprintln!("pulsefetch: live mode error: {err}");
         }
@@ -78,5 +80,6 @@ fn main() {
         no_color, 
         !args.no_logo,
         show_bars,
+        ascii,
     );
 }

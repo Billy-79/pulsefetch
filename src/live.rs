@@ -43,6 +43,7 @@ pub fn run(
     no_color: bool,
     initial_show_logo: bool,
     initial_show_bars: bool,
+    ascii: bool,
     interval_ms: u64,
 ) -> io::Result<()> {
     let _guard = TerminalGuard::enter()?;
@@ -97,6 +98,7 @@ pub fn run(
             no_color, 
             show_logo,
             show_bars,
+            ascii
         );
         let mut stdout = io::stdout();
         execute!(stdout, MoveTo(0, 0), Clear(ClearType::All))?;

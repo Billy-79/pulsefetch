@@ -119,7 +119,27 @@ fn gradient_text(text: &str, start: Rgb, end: Rgb, no_color: bool) -> String {
 }
 
 /// Maps each module key (and OS value) to a Nerd Font icon.
-fn icon_for(key: &str, value: &str) -> &'static str {
+fn icon_for(key: &str, value: &str, ascii: bool) -> &'static str {
+    if ascii {
+        return match key {
+            "Host" => "@",
+            "OS" => "*",
+            "Kernel" => "#",
+            "Uptime" => "+",
+            "Packages" => "&",
+            "Shell" => "$",
+            "Display" => "=",
+            "DE" | "WM" => ":",
+            "Terminal" => ">",
+            "CPU" | "GPU" => "%",
+            "Memory" | "Swap" | "Disk" => "/",
+            "Local IP" => "~",
+            "Battery" => "!",
+            "Locale" => "?",
+            _ => "-",
+        };
+    }
+
     match key {
         "Host" => "󰌢",   // Computer/Host icon
         "OS" => {
@@ -197,23 +217,32 @@ fn bar_percentage(item: &ModuleData) -> Option<u8> {
 }
 
 /// Renders a 10-cell Unicode progress bar (`██░░░░░░░░`).
-fn render_bar(pct: u8, theme: &Theme, no_color: bool) -> String {
+fn render_bar(pct: u8, theme: &Theme, no_color: bool, ascii: bool) -> String {
     let filled = ((pct.min(100) as usize) * 10 + 50) / 100;
     let empty = 10 - filled;
+    let (fill_ch, empty_ch) = if ascii { ("#", "-") } else { ("█", "░") };
+
     if no_color {
-        format!("{}{}", "█".repeat(filled), "░".repeat(empty))
+        format!("{}{}", fill_ch.repeat(filled), empty_ch.repeat(empty))
     } else {
         format!(
             "{}{}",
-            "█".repeat(filled).color(theme.key),
-            "░".repeat(empty).color(theme.border)
+            fill_ch.repeat(filled).color(theme.key),
+            empty_ch.repeat(empty).color(theme.border)
         )
     }
 }
 
 /// Builds the Bento-style card as a list of formatted lines (ready to print solo or next to a logo).
-fn build_card_lines(data: &[ModuleData], theme: &Theme, no_color: bool, show_bars: bool) -> Vec<String> {
-    let title = format!(" pulsefetch • {} ", theme.name);
+fn build_card_lines(
+    data: &[ModuleData], 
+    theme: &Theme, 
+    no_color: bool, 
+    show_bars: bool,
+    ascii: bool,
+) -> Vec<String> {
+    let sep = if ascii { "-" } else { "•" };
+    let title = format!(" pulsefetch {sep} {} ", theme.name);
 
     let max_content_width = data
         .iter()
@@ -228,11 +257,16 @@ fn build_card_lines(data: &[ModuleData], theme: &Theme, no_color: bool, show_bar
     let inner_width = max_content_width + 4;
     let mut lines = Vec::with_capacity(data.len() + 2);
 
+    let (top_left, h_bar, top_right_ch, v_ch, bot_left, bot_right) = if ascii {
+        ("+-", "-", "+", "|", "+", "+")
+    } else {
+        ("╭─", "─", "╮", "│", "╰", "╯")
+    };
+
     // Top border
     let title_len = title.chars().count();
     let right_dashes = inner_width.saturating_sub(title_len + 1);
-    let top_left = "╭─";
-    let top_right = format!("{}╮", "─".repeat(right_dashes));
+    let top_right = format!("{}{top_right_ch}", h_bar.repeat(right_dashes));
 
     if no_color {
         lines.push(format!("{top_left}{title}{top_right}"));
@@ -247,20 +281,20 @@ fn build_card_lines(data: &[ModuleData], theme: &Theme, no_color: bool, show_bar
 
     // Vertical border
     let v_bar = if no_color {
-        "│".to_string()
+        v_ch.to_string()
     } else {
-        format!("{}", "│".color(theme.border))
+        format!("{}", v_ch.color(theme.border))
     };
 
     // Content rows
     for item in data {
-        let icon = icon_for(&item.key, &item.value);
+        let icon = icon_for(&item.key, &item.value, ascii);
         let bar_pct = if show_bars { bar_percentage(item) } else { None };
         let extra = if bar_pct.is_some() { 12 } else { 0 };
         let visible_len = 1 + 2 + 8 + 2 + item.value.chars().count() + extra;
         let pad_right = inner_width.saturating_sub(visible_len + 2);
         let bar_suffix = match bar_pct {
-            Some(pct) => format!("  {}", render_bar(pct, theme, no_color)),
+            Some(pct) => format!("  {}", render_bar(pct, theme, no_color, ascii)),
             None => String::new(),
         };
 
@@ -293,7 +327,7 @@ fn build_card_lines(data: &[ModuleData], theme: &Theme, no_color: bool, show_bar
     }
 
     // Bottom border
-    let bottom = format!("╰{}╯", "─".repeat(inner_width));
+    let bottom = format!("{bot_left}{}{bot_right}", h_bar.repeat(inner_width));
     if no_color {
         lines.push(bottom);
     } else {
@@ -332,11 +366,12 @@ pub fn build_output_lines(
     no_color: bool,
     show_logo: bool,
     show_bars: bool,
+    ascii: bool,
 ) -> Vec<String> {
     let theme = custom_theme
         .and_then(Theme::from_custom)
         .unwrap_or_else(|| Theme::from_name(theme_name));
-    build_output_lines_with_theme(data, os_name, theme, no_color, show_logo, show_bars)
+    build_output_lines_with_theme(data, os_name, theme, no_color, show_logo, show_bars, ascii)
 }
 
 fn build_output_lines_with_theme(
@@ -346,8 +381,9 @@ fn build_output_lines_with_theme(
     no_color: bool,
     show_logo: bool,
     show_bars: bool,
+    ascii: bool,
 ) -> Vec<String> {
-    let card_lines = build_card_lines(data, &theme, no_color, show_bars);
+    let card_lines = build_card_lines(data, &theme, no_color, show_bars, ascii);
 
     if !show_logo {
         return card_lines;
@@ -390,6 +426,7 @@ pub fn render_card(
     no_color: bool,
     show_logo: bool,
     show_bars: bool,
+    ascii:bool,
 ) {
     let theme = custom_theme
         .and_then(Theme::from_custom)
@@ -402,6 +439,7 @@ pub fn render_card(
         no_color, 
         show_logo, 
         show_bars,
+        ascii,
     ) {
         println!("{line}");
     }
