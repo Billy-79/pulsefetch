@@ -131,7 +131,8 @@ fn icon_for(key: &str, value: &str, ascii: bool) -> &'static str {
             "Display" => "=",
             "DE" | "WM" => ":",
             "Terminal" => ">",
-            "CPU" | "GPU" => "%",
+            "CPU" | "CPU Load" | "GPU" => "%",
+            "Temps" => "^",
             "Memory" | "Swap" | "Disk" => "/",
             "Local IP" => "~",
             "Battery" => "!",
@@ -195,6 +196,8 @@ fn icon_for(key: &str, value: &str, ascii: bool) -> &'static str {
         "WM" => "",       // Window icon
         "Terminal" => "", // Terminal icon
         "CPU" => "",    // Chip icon
+        "CPU Load" => "󰓅", // Gauge/speedometer icon
+        "Temps" => "",    // Thermometer icon
         "GPU" => "󰢮",    // Graphics card icon
         "Memory" => "", // RAM icon
         "Swap" => "󰾴",     // Swap/Exchange icon
@@ -208,6 +211,16 @@ fn icon_for(key: &str, value: &str, ascii: bool) -> &'static str {
 
 /// Extracts the `(N%)` percentage from Memory, Swap, or Disk module values.
 fn bar_percentage(item: &ModuleData) -> Option<u8> {
+    if item.key == "CPU Load" {
+        return item
+            .value
+            .trim_end_matches('%')
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|v| v.round().clamp(0.0, 100.0) as u8);
+    }
+
     if !matches!(item.key.as_str(), "Memory" | "Swap" | "Disk") {
         return None;
     }

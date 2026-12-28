@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::env;
 use std::process::Command;
 use std::thread;
-use sysinfo::{Disks, System};
+use sysinfo::{Components, Disks, System};
 
 /// Represents a single key-value row of system information.
 #[derive(Debug, Clone, Serialize)]
@@ -27,7 +27,9 @@ pub fn collect_all() -> Vec<ModuleData> {
         let wm_handle = s.spawn(probe_wm);
         let terminal_handle = s.spawn(probe_terminal);
         let cpu_handle = s.spawn(probe_cpu);
+        let h_cpu_load = s.spawn(probe_cpu_load);
         let gpu_handle = s.spawn(probe_gpu);
+        let h_temps = s.spawn(probe_temps);
         let mem_handle = s.spawn(probe_memory);
         let swap_handle = s.spawn(probe_swap);
         let disk_handle = s.spawn(probe_disk);
@@ -47,11 +49,15 @@ pub fn collect_all() -> Vec<ModuleData> {
             wm_handle.join().unwrap(),
             terminal_handle.join().unwrap(),
             cpu_handle.join().unwrap(),
+            h_cpu_load.join().unwrap(),
             gpu_handle.join().unwrap(),
             mem_handle.join().unwrap(),
             swap_handle.join().unwrap(),
             disk_handle.join().unwrap(),
         ];
+        if let Some(temps) = h_temps.join().ok().flatten() {
+            modules.push(temps);
+        }
         if let Some(ip) = h_local_ip.join().ok().flatten() {
             modules.push(ip);
         }
@@ -609,5 +615,77 @@ fn probe_battery() -> Option<ModuleData> {
     #[cfg(not(target_os = "linux"))]
     {
         None
+    }
+}
+
+/// Measures real-time global CPU usage percentage over sysinfo's minimum sampling window.
+fn probe_cpu_load() -> ModuleData {
+    let mut sys = System::new();
+    sys.refresh_cpu_usage();
+    thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+    sys.refresh_cpu_usage();
+
+    let usage = sys.global_cpu_usage();
+    ModuleData {
+        key: "CPU Load".into(),
+        value: format!("{usage:.1}%"),
+    }
+}
+
+/// Detects CPU and GPU temperatures via `sysinfo::Components`; auto-hidden if no sensors exist.
+fn probe_temps() -> Option<ModuleData> {
+    let components = Components::new_with_refreshed_list();
+    let mut cpu_temp: Option<f32> = None;
+    let mut gpu_temp: Option<f32> = None;
+    let mut fallback: Option<(String, f32)> = None;
+
+    for comp in &components {
+        let temp = comp.temperature();
+        if !(1.0..150.0).contains(&temp) {
+            continue;
+        }
+        let label = comp.label().to_lowercase();
+
+        if cpu_temp.is_none()
+            && (label.contains("tctl")
+                || label.contains("tdie")
+                || label.contains("k10temp")
+                || label.contains("package")
+                || label.contains("coretemp")
+                || label.contains("cpu"))
+        {
+            cpu_temp = Some(temp);
+        } else if gpu_temp.is_none()
+            && (label.contains("amdgpu")
+                || label.contains("edge")
+                || label.contains("nvidia")
+                || label.contains("gpu"))
+        {
+            gpu_temp = Some(temp);
+        } else if fallback.is_none() {
+            fallback = Some((comp.label().to_string(), temp));
+        }
+    }
+
+    let mut parts = Vec::new();
+    if let Some(t) = cpu_temp {
+        parts.push(format!("CPU {t:.1}°C"));
+    }
+    if let Some(t) = gpu_temp {
+        parts.push(format!("GPU {t:.1}°C"));
+    }
+    if parts.is_empty() {
+        if let Some((label, t)) = fallback {
+            parts.push(format!("{label} {t:.1}°C"));
+        }
+    }
+
+    if parts.is_empty() {
+        None
+    } else {
+        Some(ModuleData {
+            key: "Temps".into(),
+            value: parts.join(", "),
+        })
     }
 }
