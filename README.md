@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/Billy-79/pulsefetch)](https://github.com/Billy-79/pulsefetch/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A modern, fast, cross-platform system-information CLI written in Rust. Features 18 parallel system probes, a Bento-box card layout with 24-bit TrueColor gradients, inline usage progress bars, ANSI color palette swatches, built-in and custom hex themes, multi-distro ASCII/Unicode logos, declarative TOML configuration, and an interactive `--live` TUI dashboard.
+A modern, fast, cross-platform system-information CLI written in Rust. Features 20 parallel system probes (including real-time CPU load and hardware temperatures), a Bento-box card layout with 24-bit TrueColor gradients, inline usage progress bars, ANSI color palette swatches, built-in and custom hex themes, multi-distro and custom-file ASCII logos, pure-ASCII fallback mode, declarative TOML configuration, and an interactive `--live` TUI dashboard.
 
 ![pulsefetch screenshot](assets/screenshot.png)
 
@@ -20,12 +20,13 @@ A modern, fast, cross-platform system-information CLI written in Rust. Features 
 
 ## Features
 
-- **18 Parallel Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, GPU, Memory, Swap, Disk, Local IP, Battery (auto-hidden on desktops), and Locale concurrently via `std::thread::scope`.
+- **20 Parallel Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, real-time CPU Load, GPU, hardware Temps (CPU/GPU, auto-hidden if no sensors are found), Memory, Swap, Disk, Local IP, Battery (auto-hidden on desktops), and Locale concurrently via `std::thread::scope`.
 - **Bento-Box Layout & TrueColor Gradients:** Dynamically sized rounded cards with 24-bit RGB gradients, Nerd Font distro icons, and 16-color ANSI palette swatches.
-- **Inline Usage Progress Bars:** 10-cell Unicode progress bars (`██░░░░░░░░`) for Memory, Swap, and Disk—enabled by default and toggleable via `--no-bars` or `config.toml`.
+- **No-Nerd-Font Fallback (`--ascii`):** Switch to pure 7-bit ASCII icons, box borders, and `#`/`-` progress bars via `--ascii` or `ascii_icons = true` for plain TTYs and SSH sessions.
+- **Inline Usage Progress Bars:** 10-cell progress bars (`██░░░░░░░░`) for CPU Load, Memory, Swap, and Disk—enabled by default and toggleable via `--no-bars` or `config.toml`.
 - **Built-in & Custom Hex Themes:** Ships with `default`, `catppuccin`, `tokyonight`, and `gruvbox`, plus full 24-bit TrueColor `[custom_theme]` support in `config.toml`.
 - **Interactive `--live` Mode:** Real-time TUI dashboard with instant keyboard controls (`q`/`Esc` to quit, `t` to cycle themes, `b` to toggle bars, `l` to toggle logo).
-- **Multi-Distro Logos:** Auto-detects 20+ Linux distros, macOS, and Windows—or override with `--logo <name>`.
+- **Multi-Distro & Custom Logos:** Auto-detects 20+ Linux distros, macOS, and Windows—override with `--logo <name>`, or load your own ASCII art file with `--logo-file <path>` (or `logo_path` in `config.toml`).
 - **Declarative Config & JSON Output:** Customize defaults via `~/.config/pulsefetch/config.toml` or export structured data with `--json`.
 
 ## Installation
@@ -90,7 +91,9 @@ source ~/.bashrc
 pulsefetch                          # Standard run (with progress bars)
 pulsefetch --theme tokyonight       # Override theme
 pulsefetch --logo nixos             # Override distro logo
-pulsefetch --no-bars                # Hide Memory/Swap/Disk progress bars
+pulsefetch --logo-file ~/art.txt    # Use a custom ASCII art file as the logo
+pulsefetch --ascii                  # Pure ASCII icons, borders, and bars (no Nerd Font)
+pulsefetch --no-bars                # Hide CPU Load/Memory/Swap/Disk progress bars
 pulsefetch --no-logo                # Compact card-only mode
 pulsefetch --no-color               # Plain text output (hides swatches)
 pulsefetch --json                   # Machine-readable JSON output
@@ -117,8 +120,10 @@ pulsefetch --live --interval 500    # Custom refresh rate (ms)
 | :--- | :--- | :--- | :--- |
 | `theme` | `string` | `"default"` | Built-in color theme: `"default"`, `"catppuccin"`, `"tokyonight"`, or `"gruvbox"`. |
 | `no_color` | `bool` | `false` | Disable ANSI colors and color palette swatches by default. |
-| `show_bars` | `bool` | `true` | Show inline 10-cell usage progress bars for `Memory`, `Swap`, and `Disk`. |
-| `modules` | `string[]` | *all 18 modules* | Ordered list of modules to display (case-insensitive; omit any to hide them). |
+| `show_bars` | `bool` | `true` | Show inline 10-cell usage progress bars for `CPU Load`, `Memory`, `Swap`, and `Disk`. |
+| `ascii_icons` | `bool` | `false` | Use pure 7-bit ASCII icons, borders, and `#`/`-` progress bars (no Nerd Font required). |
+| `logo_path` | `string` | *none* | Optional path to a custom ASCII logo `.txt` file (supports `~/`). |
+| `modules` | `string[]` | *all 20 modules* | Ordered list of modules to display (case-insensitive; omit any to hide them). |
 | `[custom_theme]` | `table` | *none* | Optional 24-bit TrueColor hex palette. Overrides `theme` unless `--theme` is passed on the CLI. |
 
 ### `[custom_theme]` Fields
@@ -141,8 +146,14 @@ theme = "catppuccin"
 # Disable ANSI colors and swatches
 no_color = false
 
-# Show inline usage progress bars for Memory, Swap, and Disk
+# Show inline usage progress bars for CPU Load, Memory, Swap, and Disk
 show_bars = true
+
+# Use pure ASCII icons, borders, and bars (no Nerd Font required)
+ascii_icons = false
+
+# Optional: path to a custom ASCII logo text file
+# logo_path = "~/art/logo.txt"
 
 # Reorder or remove any modules you don't want displayed
 modules = [
@@ -157,7 +168,9 @@ modules = [
   "WM",
   "Terminal",
   "CPU",
+  "CPU Load",
   "GPU",
+  "Temps",
   "Memory",
   "Swap",
   "Disk",
@@ -179,3 +192,4 @@ value = "#f8f8f2"
 ## License
 
 MIT — see [LICENSE](LICENSE) for details.
+````[cite: 43]
