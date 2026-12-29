@@ -108,3 +108,57 @@ impl Config {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_values() {
+        let cfg = Config::default();
+        assert_eq!(cfg.theme, "default");
+        assert!(!cfg.no_color);
+        assert!(cfg.show_bars);
+        assert!(!cfg.ascii_icons);
+        assert!(cfg.logo_path.is_none());
+        assert!(cfg.custom_theme.is_none());
+        assert!(cfg.modules.iter().any(|m| m == "CPU Load"));
+        assert!(cfg.modules.iter().any(|m| m == "Temps"));
+    }
+
+    #[test]
+    fn partial_toml_uses_defaults() {
+        let toml_str = r#"
+            theme = "gruvbox"
+            ascii_icons = true
+            logo_path = "~/art/logo.txt"
+        "#;
+
+        let cfg: Config = toml::from_str(toml_str).expect("valid TOML should parse");
+        assert_eq!(cfg.theme, "gruvbox");
+        assert!(cfg.ascii_icons);
+        assert_eq!(cfg.logo_path.as_deref(), Some("~/art/logo.txt"));
+        // Omitted fields fall back to Default
+        assert!(cfg.show_bars);
+        assert!(!cfg.no_color);
+        assert_eq!(cfg.modules.len(), Config::default().modules.len());
+    }
+
+    #[test]
+    fn custom_theme_deserialization() {
+        let toml_str = r##"
+            [custom_theme]
+            name = "dracula"
+            grad_start = "#ff79c6"
+            grad_end = "#8be9fd"
+            border = "#6272a4"
+            key = "#50fa7b"
+            value = "#f8f8f2"
+        "##;
+
+        let cfg: Config = toml::from_str(toml_str).expect("valid custom_theme should parse");
+        let custom = cfg.custom_theme.expect("custom_theme should be Some");
+        assert_eq!(custom.name.as_deref(), Some("dracula"));
+        assert_eq!(custom.grad_start, "#ff79c6");
+    }
+}

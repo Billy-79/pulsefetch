@@ -464,3 +464,68 @@ pub fn render_card(
         println!("{line}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_hex_valid_and_invalid() {
+        let rgb = parse_hex("#ff79c6").map(|c| (c.0, c.1, c.2));
+        assert_eq!(rgb, Some((255, 121, 198)));
+
+        // Without leading '#' and with surrounding whitespace
+        let rgb_no_hash = parse_hex("  8be9fd ").map(|c| (c.0, c.1, c.2));
+        assert_eq!(rgb_no_hash, Some((139, 233, 253)));
+
+        // Invalid inputs
+        assert!(parse_hex("#fff").is_none());
+        assert!(parse_hex("#zzzzzz").is_none());
+        assert!(parse_hex("").is_none());
+    }
+
+    #[test]
+    fn bar_percentage_extraction() {
+        let mem = ModuleData {
+            key: "Memory".into(),
+            value: "2.39 GiB / 15.02 GiB (16%)".into(),
+        };
+        assert_eq!(bar_percentage(&mem), Some(16));
+
+        let disk = ModuleData {
+            key: "Disk".into(),
+            value: "52.04 GiB / 454.37 GiB (11%) - ext4".into(),
+        };
+        assert_eq!(bar_percentage(&disk), Some(11));
+
+        let cpu_load = ModuleData {
+            key: "CPU Load".into(),
+            value: "42.6%".into(),
+        };
+        assert_eq!(bar_percentage(&cpu_load), Some(43));
+
+        // Non-bar modules should return None
+        let host = ModuleData {
+            key: "Host".into(),
+            value: "billy@Ubuntu".into(),
+        };
+        assert_eq!(bar_percentage(&host), None);
+    }
+
+    #[test]
+    fn render_bar_unicode_and_ascii() {
+        let theme = Theme::from_name("default");
+        assert_eq!(render_bar(50, &theme, true, false), "█████░░░░░");
+        assert_eq!(render_bar(50, &theme, true, true), "#####-----");
+        assert_eq!(render_bar(0, &theme, true, true), "----------");
+        assert_eq!(render_bar(100, &theme, true, true), "##########");
+    }
+
+    #[test]
+    fn ascii_icons_are_pure_ascii() {
+        for key in ["Host", "OS", "CPU", "CPU Load", "Temps", "Memory", "Locale"] {
+            let icon = icon_for(key, "Ubuntu", true);
+            assert!(icon.is_ascii(), "expected ASCII icon for {key}");
+        }
+    }
+}
