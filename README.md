@@ -18,6 +18,10 @@ A modern, fast, cross-platform system-information CLI written in Rust. Features 
 | :---: | :---: |
 | ![Dracula Custom Theme](assets/dracula.png) | ![Compact Mode](assets/compact.png) |
 
+| Pure ASCII Mode (`--ascii`) | Custom ASCII Logo (`--logo-file`) |
+| :---: | :---: |
+| ![ASCII Mode](assets/ascii.png) | ![Custom Logo](assets/custom-logo.png) |
+
 ## Features
 
 - **20 Parallel Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, real-time CPU Load, GPU, hardware Temps (CPU/GPU, auto-hidden if no sensors are found), Memory, Swap, Disk, Local IP, Battery (auto-hidden on desktops), and Locale concurrently via `std::thread::scope`.
