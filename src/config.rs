@@ -66,6 +66,7 @@ impl Default for Config {
                 "Disk".into(),
                 "Local IP".into(),
                 "Battery".into(),
+                "Media".into(),
                 "Locale".into(),
             ],
         }
@@ -124,6 +125,7 @@ mod tests {
         assert!(cfg.custom_theme.is_none());
         assert!(cfg.modules.iter().any(|m| m == "CPU Load"));
         assert!(cfg.modules.iter().any(|m| m == "Temps"));
+        assert!(cfg.modules.iter().any(|m| m == "Media"));
     }
 
     #[test]

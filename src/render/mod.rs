@@ -136,6 +136,7 @@ fn icon_for(key: &str, value: &str, ascii: bool) -> &'static str {
             "Memory" | "Swap" | "Disk" => "/",
             "Local IP" => "~",
             "Battery" => "!",
+            "Media" => "d",
             "Locale" => "?",
             _ => "-",
         };
@@ -204,6 +205,7 @@ fn icon_for(key: &str, value: &str, ascii: bool) -> &'static str {
         "Disk" => "󰋊",   // Hard drive icon
         "Local IP" => "󰩟",
         "Battery" => "󰁹",
+        "Media" => "󰎆",    // Music note icon
         "Locale" => "󰗊",   // Language/Locale icon
         _ => "•",
     }
@@ -523,9 +525,11 @@ mod tests {
 
     #[test]
     fn ascii_icons_are_pure_ascii() {
-        for key in ["Host", "OS", "CPU", "CPU Load", "Temps", "Memory", "Locale"] {
+        let cfg = crate::config::Config::default();
+        for key in cfg.modules.iter().map(String::as_str).chain(["Unknown"]) {
             let icon = icon_for(key, "Ubuntu", true);
             assert!(icon.is_ascii(), "expected ASCII icon for {key}");
+            assert_eq!(icon.len(), 1, "expected 1-char ASCII icon for {key}");
         }
     }
 }
