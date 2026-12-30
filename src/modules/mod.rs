@@ -289,7 +289,8 @@ fn probe_disk() -> ModuleData {
     }
 }
 
-/// Counts installed packages across common Linux package managers (dpkg, snap, flatpak, pacman).
+/// Counts installed packages across common Linux and macOS package managers
+/// (dpkg, pacman, rpm, apk, nix, brew, snap, flatpak).
 fn probe_packages() -> ModuleData {
     let mut parts = Vec::new();
 
@@ -312,7 +313,53 @@ fn probe_packages() -> ModuleData {
         }
     }
 
-    // 3. Snap packages (exclude the `bin` helper folder and README)
+    // 3. Fedora / RHEL / openSUSE (rpm)
+    if std::path::Path::new("/var/lib/rpm").exists() {
+        if let Ok(out) = Command::new("rpm").arg("-qa").output() {
+            if out.status.success() {
+                let count = String::from_utf8_lossy(&out.stdout).lines().count();
+                if count > 0 {
+                    parts.push(format!("{count} (rpm)"));
+                }
+            }
+        }
+    }
+
+    // 4. Alpine Linux (apk) — each installed package has one `P:` name line
+    if let Ok(db) = fs::read_to_string("/lib/apk/db/installed") {
+        let count = db.lines().filter(|line| line.starts_with("P:")).count();
+        if count > 0 {
+            parts.push(format!("{count} (apk)"));
+        }
+    }
+
+    // 5. NixOS (system profile)
+    if let Ok(entries) = fs::read_dir("/run/current-system/sw/bin") {
+        let count = entries.filter_map(Result::ok).count();
+        if count > 0 {
+            parts.push(format!("{count} (nix)"));
+        }
+    }
+
+    // 6. Homebrew (macOS Apple Silicon, Intel, or Linuxbrew)
+    for cellar in [
+        "/opt/homebrew/Cellar",
+        "/usr/local/Cellar",
+        "/home/linuxbrew/.linuxbrew/Cellar",
+    ] {
+        if let Ok(entries) = fs::read_dir(cellar) {
+            let count = entries
+                .filter_map(Result::ok)
+                .filter(|e| e.path().is_dir())
+                .count();
+            if count > 0 {
+                parts.push(format!("{count} (brew)"));
+                break;
+            }
+        }
+    }
+
+    // 7. Snap packages (exclude the `bin` helper folder)
     if let Ok(entries) = fs::read_dir("/snap") {
         let count = entries
             .filter_map(Result::ok)
@@ -327,7 +374,7 @@ fn probe_packages() -> ModuleData {
         }
     }
 
-    // 4. Flatpak apps
+    // 8. Flatpak apps
     if let Ok(entries) = fs::read_dir("/var/lib/flatpak/app") {
         let count = entries.filter_map(Result::ok).count();
         if count > 0 {
