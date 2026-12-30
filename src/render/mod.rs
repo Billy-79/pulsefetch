@@ -134,7 +134,7 @@ fn icon_for(key: &str, value: &str, ascii: bool) -> &'static str {
             "CPU" | "CPU Load" | "GPU" => "%",
             "Temps" => "^",
             "Memory" | "Swap" | "Disk" => "/",
-            "Local IP" => "~",
+            "Local IP" | "Wi-Fi" | "Network" => "~",
             "Battery" => "!",
             "Media" => "d",
             "Locale" => "?",
@@ -204,6 +204,8 @@ fn icon_for(key: &str, value: &str, ascii: bool) -> &'static str {
         "Swap" => "󰾴",     // Swap/Exchange icon
         "Disk" => "󰋊",   // Hard drive icon
         "Local IP" => "󰩟",
+        "Wi-Fi" => "",    // Wi-Fi signal icon
+        "Network" => "",  // RX/TX exchange arrows
         "Battery" => "󰁹",
         "Media" => "󰎆",    // Music note icon
         "Locale" => "󰗊",   // Language/Locale icon

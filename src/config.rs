@@ -65,6 +65,8 @@ impl Default for Config {
                 "Swap".into(),
                 "Disk".into(),
                 "Local IP".into(),
+                "Wi-Fi".into(),
+                "Network".into(),
                 "Battery".into(),
                 "Media".into(),
                 "Locale".into(),
@@ -126,6 +128,8 @@ mod tests {
         assert!(cfg.modules.iter().any(|m| m == "CPU Load"));
         assert!(cfg.modules.iter().any(|m| m == "Temps"));
         assert!(cfg.modules.iter().any(|m| m == "Media"));
+        assert!(cfg.modules.iter().any(|m| m == "Wi-Fi"));
+        assert!(cfg.modules.iter().any(|m| m == "Network"));
     }
 
     #[test]
