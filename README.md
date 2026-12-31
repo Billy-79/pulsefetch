@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/Billy-79/pulsefetch)](https://github.com/Billy-79/pulsefetch/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A modern, fast, cross-platform system-information CLI written in Rust. Features 20 parallel system probes (including real-time CPU load and hardware temperatures), a Bento-box card layout with 24-bit TrueColor gradients, inline usage progress bars, ANSI color palette swatches, built-in and custom hex themes, multi-distro and custom-file ASCII logos, pure-ASCII fallback mode, declarative TOML configuration, and an interactive `--live` TUI dashboard.
+A modern, fast, cross-platform system-information CLI written in Rust. Features 23 parallel system probes (including real-time CPU load, hardware temperatures, live RX/TX network throughput, Wi-Fi SSID, Now Playing media, and multi-disk auto-detection), a Bento-box card layout with 24-bit TrueColor gradients, inline usage progress bars, ANSI color palette swatches, built-in and custom hex themes, multi-distro and custom-file ASCII logos, pure-ASCII fallback mode, declarative TOML configuration, and an interactive `--live` TUI dashboard.
 
 ![pulsefetch screenshot](assets/screenshot.png)
 
@@ -24,10 +24,12 @@ A modern, fast, cross-platform system-information CLI written in Rust. Features 
 
 ## Features
 
-- **20 Parallel Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, real-time CPU Load, GPU, hardware Temps (CPU/GPU, auto-hidden if no sensors are found), Memory, Swap, Disk, Local IP, Battery (auto-hidden on desktops), and Locale concurrently via `std::thread::scope`.
+- **23 Parallel Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, real-time CPU Load, GPU, hardware Temps (CPU/GPU, auto-hidden if no sensors are found), Memory, Swap, multi-disk storage, Local IP, Wi-Fi SSID (auto-hidden when wired/offline), live RX/TX Network throughput, Battery (auto-hidden on desktops), Now Playing Media (auto-hidden when idle), and Locale concurrently via `std::thread::scope`.
+- **8 Package Managers:** Counts installed packages across `dpkg`, `pacman`, `rpm`, `apk`, `nix`, `brew` (macOS Apple Silicon, Intel, and Linuxbrew), `snap`, and `flatpak`.
+- **Multi-Disk Support:** Automatically detects `/` alongside additional physical drives and user mounts while filtering out virtual, boot, snap, and container filesystems (with device deduplication for Btrfs subvolumes), plus optional explicit mount filtering via `config.toml`.
 - **Bento-Box Layout & TrueColor Gradients:** Dynamically sized rounded cards with 24-bit RGB gradients, Nerd Font distro icons, and 16-color ANSI palette swatches.
 - **No-Nerd-Font Fallback (`--ascii`):** Switch to pure 7-bit ASCII icons, box borders, and `#`/`-` progress bars via `--ascii` or `ascii_icons = true` for plain TTYs and SSH sessions.
-- **Inline Usage Progress Bars:** 10-cell progress bars (`██░░░░░░░░`) for CPU Load, Memory, Swap, and Disk—enabled by default and toggleable via `--no-bars` or `config.toml`.
+- **Inline Usage Progress Bars:** 10-cell progress bars (`██░░░░░░░░`) for CPU Load, Memory, Swap, and every detected Disk—enabled by default and toggleable via `--no-bars` or `config.toml`.
 - **Built-in & Custom Hex Themes:** Ships with `default`, `catppuccin`, `tokyonight`, and `gruvbox`, plus full 24-bit TrueColor `[custom_theme]` support in `config.toml`.
 - **Interactive `--live` Mode:** Real-time TUI dashboard with instant keyboard controls (`q`/`Esc` to quit, `t` to cycle themes, `b` to toggle bars, `l` to toggle logo).
 - **Multi-Distro & Custom Logos:** Auto-detects 20+ Linux distros, macOS, and Windows—override with `--logo <name>`, or load your own ASCII art file with `--logo-file <path>` (or `logo_path` in `config.toml`).
@@ -41,14 +43,14 @@ Download the latest release for your platform from the [Releases page](https://g
 
 **Linux (`x86_64`):**
 ```bash
-curl -LO [https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-linux-x86_64.tar.gz](https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-linux-x86_64.tar.gz)
+curl -LO https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-linux-x86_64.tar.gz
 tar -xzf pulsefetch-linux-x86_64.tar.gz
 sudo mv pulsefetch /usr/local/bin/
 ```
 
 **macOS (Apple Silicon / `aarch64`):**
 ```bash
-curl -LO [https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-macos-aarch64.tar.gz](https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-macos-aarch64.tar.gz)
+curl -LO https://github.com/Billy-79/pulsefetch/releases/latest/download/pulsefetch-macos-aarch64.tar.gz
 tar -xzf pulsefetch-macos-aarch64.tar.gz
 sudo mv pulsefetch /usr/local/bin/
 ```
@@ -66,7 +68,7 @@ sudo mv pulsefetch /usr/local/bin/
 On **Linux / macOS**, install and initialize the Rust toolchain via `rustup`:
 
 ```bash
-curl --proto '=https' --tlsv1.2 -sSf [https://sh.rustup.rs](https://sh.rustup.rs) | sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
 ```
 
@@ -75,7 +77,7 @@ On **Windows**, download and run `rustup-init.exe` from [rustup.rs](https://rust
 #### 2. Build & Install `pulsefetch`
 
 ```bash
-git clone [https://github.com/Billy-79/pulsefetch.git](https://github.com/Billy-79/pulsefetch.git)
+git clone https://github.com/Billy-79/pulsefetch.git
 cd pulsefetch
 cargo install --path .
 ```
@@ -88,6 +90,13 @@ If you get `pulsefetch: command not found` after installing, add Cargo's bin dir
 echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> ~/.bashrc
 source ~/.bashrc
 ```
+
+### Optional Runtime Dependencies (Linux)
+
+All optional probes degrade gracefully and stay hidden if their helper tool isn't present:
+
+- **`playerctl`** — enables the **Media** (Now Playing) probe via MPRIS (Spotify, Firefox, Chrome, VLC, etc.).
+- **`iwgetid`, `iw`, or `nmcli`** — detects the connected **Wi-Fi** SSID (tried in order; auto-hides on wired/offline systems).
 
 ## Usage
 
@@ -127,7 +136,8 @@ pulsefetch --live --interval 500    # Custom refresh rate (ms)
 | `show_bars` | `bool` | `true` | Show inline 10-cell usage progress bars for `CPU Load`, `Memory`, `Swap`, and `Disk`. |
 | `ascii_icons` | `bool` | `false` | Use pure 7-bit ASCII icons, borders, and `#`/`-` progress bars (no Nerd Font required). |
 | `logo_path` | `string` | *none* | Optional path to a custom ASCII logo `.txt` file (supports `~/`). |
-| `modules` | `string[]` | *all 20 modules* | Ordered list of modules to display (case-insensitive; omit any to hide them). |
+| `disks` | `string[]` | `[]` *(auto-detect)* | Optional list of mount points to display (e.g., `["/", "/mnt/data"]`). Leave empty to auto-detect `/` plus additional physical partitions. |
+| `modules` | `string[]` | *all 23 modules* | Ordered list of modules to display (case-insensitive; omit any to hide them). |
 | `[custom_theme]` | `table` | *none* | Optional 24-bit TrueColor hex palette. Overrides `theme` unless `--theme` is passed on the CLI. |
 
 ### `[custom_theme]` Fields
@@ -159,6 +169,10 @@ ascii_icons = false
 # Optional: path to a custom ASCII logo text file
 # logo_path = "~/art/logo.txt"
 
+# Optional: explicitly pin mount points to display (leave empty to auto-detect)
+disks = []
+# disks = ["/", "/mnt/data"]
+
 # Reorder or remove any modules you don't want displayed
 modules = [
   "Host",
@@ -179,7 +193,10 @@ modules = [
   "Swap",
   "Disk",
   "Local IP",
+  "Wi-Fi",
+  "Network",
   "Battery",
+  "Media",
   "Locale",
 ]
 
@@ -196,4 +213,3 @@ value = "#f8f8f2"
 ## License
 
 MIT — see [LICENSE](LICENSE) for details.
-````[cite: 43]
