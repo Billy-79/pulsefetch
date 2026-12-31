@@ -37,6 +37,7 @@ impl Drop for TerminalGuard {
 /// Runs `pulsefetch` as an interactive, real-time TUI dashboard.
 pub fn run(
     wanted_modules: &[String],
+    disks: &[String],
     initial_theme: &str,
     custom_theme: Option<&CustomTheme>,
     logo_override: Option<&str>,
@@ -71,7 +72,7 @@ pub fn run(
         };
 
         // 1. Collect fresh system metrics in parallel
-        let all_data = modules::collect_all();
+        let all_data = modules::collect_all(disks);
         let os_name = logo_override.unwrap_or_else(|| {
             all_data
                 .iter()
@@ -82,10 +83,10 @@ pub fn run(
 
         let data: Vec<_> = wanted_modules
             .iter()
-            .filter_map(|wanted| {
+            .flat_map(|wanted| {
                 all_data
                     .iter()
-                    .find(|item| item.key.eq_ignore_ascii_case(wanted))
+                    .filter(move |item| item.key.eq_ignore_ascii_case(wanted))
                     .cloned()
             })
             .collect();

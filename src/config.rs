@@ -35,6 +35,9 @@ pub struct Config {
     pub ascii_icons: bool,
     /// Optional path to a custom ASCII logo text file (supports `~/`).
     pub logo_path: Option<String>,
+    /// Optional list of mount points to display (e.g., `["/", "/mnt/data"]`).
+    /// When empty (default), auto-detects `/` plus additional physical partitions.
+    pub disks: Vec<String>,
 }
 
 impl Default for Config {
@@ -46,6 +49,7 @@ impl Default for Config {
             show_bars: true,
             ascii_icons: false,
             logo_path: None,
+            disks: Vec::new(),
             modules: vec![
                 "Host".into(),
                 "OS".into(),
@@ -130,6 +134,7 @@ mod tests {
         assert!(cfg.modules.iter().any(|m| m == "Media"));
         assert!(cfg.modules.iter().any(|m| m == "Wi-Fi"));
         assert!(cfg.modules.iter().any(|m| m == "Network"));
+        assert!(cfg.disks.is_empty());
     }
 
     #[test]

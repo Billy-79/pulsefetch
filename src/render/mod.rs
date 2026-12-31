@@ -228,8 +228,8 @@ fn bar_percentage(item: &ModuleData) -> Option<u8> {
     if !matches!(item.key.as_str(), "Memory" | "Swap" | "Disk") {
         return None;
     }
-    let start = item.value.find('(')?;
-    let end = item.value[start..].find("%)")? + start;
+    let end = item.value.rfind("%)")?;
+    let start = item.value[..end].rfind('(')?;
     item.value[start + 1..end].trim().parse::<u8>().ok()
 }
 

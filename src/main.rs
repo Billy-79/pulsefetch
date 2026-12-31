@@ -28,6 +28,7 @@ fn main() {
     if args.live {
         if let Err(err) = live::run(
             &cfg.modules,
+            &cfg.disks,
             &active_theme,
             custom_theme,
             args.logo.as_deref(),
@@ -44,16 +45,16 @@ fn main() {
     }
 
     // 3. Collect all system metrics in parallel
-    let all_data = modules::collect_all();
+    let all_data = modules::collect_all(&cfg.disks);
 
     // 4. Filter and order modules based on `cfg.modules` (case-insensitive)
     let data: Vec<_> = cfg
         .modules
         .iter()
-        .filter_map(|wanted| {
+        .flat_map(|wanted| {
             all_data
                 .iter()
-                .find(|item| item.key.eq_ignore_ascii_case(wanted))
+                .filter(move |item| item.key.eq_ignore_ascii_case(wanted))
                 .cloned()
         })
         .collect();
