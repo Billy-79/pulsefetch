@@ -4,10 +4,9 @@ use std::fs;
 use std::net::UdpSocket;
 #[cfg(target_os = "linux")]
 use std::process::Command;
-#[cfg(target_os = "linux")]
 use std::thread;
-#[cfg(target_os = "linux")]
 use std::time::Instant;
+use sysinfo::Networks;
 
 /// Returns the default route network interface name on Linux (e.g., `wlp6s0`, `eth0`).
 #[cfg(target_os = "linux")]
@@ -111,51 +110,68 @@ pub(super) fn probe_wifi() -> Option<ModuleData> {
     }
 }
 
-/// Measures live RX/TX network throughput over the same sampling window as `probe_cpu_load`.
+/// Returns `true` for loopback interfaces across Linux (`lo`), macOS (`lo0`), and Windows.
+fn is_loopback_iface(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower == "lo" || lower == "lo0" || lower.starts_with("loopback")
+}
+
+/// Measures live RX/TX network throughput across Linux, macOS, and Windows via `sysinfo::Networks`,
+/// running in parallel with `probe_cpu_load`'s sampling window for zero extra startup latency.
 pub(super) fn probe_network() -> Option<ModuleData> {
-    #[cfg(target_os = "linux")]
-    {
-        let iface = default_net_interface()?;
-        let base = format!("/sys/class/net/{iface}/statistics");
-        let read_bytes = |file: &str| -> Option<u64> {
-            fs::read_to_string(format!("{base}/{file}"))
-                .ok()?
-                .trim()
-                .parse::<u64>()
-                .ok()
-        };
+    let mut networks = Networks::new_with_refreshed_list();
+    let start = Instant::now();
 
-        let rx1 = read_bytes("rx_bytes")?;
-        let tx1 = read_bytes("tx_bytes")?;
-        let start = Instant::now();
+    thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
 
-        thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
-
-        let rx2 = read_bytes("rx_bytes")?;
-        let tx2 = read_bytes("tx_bytes")?;
-        let elapsed = start.elapsed().as_secs_f64();
-
-        if elapsed <= 0.0 {
-            return None;
-        }
-
-        let rx_rate = rx2.saturating_sub(rx1) as f64 / elapsed;
-        let tx_rate = tx2.saturating_sub(tx1) as f64 / elapsed;
-
-        Some(ModuleData {
-            key: "Network".into(),
-            value: format!("RX {}, TX {}", format_rate(rx_rate), format_rate(tx_rate)),
-        })
+    networks.refresh();
+    let elapsed = start.elapsed().as_secs_f64();
+    if elapsed <= 0.0 {
+        return None;
     }
+
+    #[cfg(target_os = "linux")]
+    let preferred = default_net_interface();
 
     #[cfg(not(target_os = "linux"))]
-    {
-        None
-    }
+    let preferred: Option<String> = None;
+
+    let (rx_bytes, tx_bytes) = if let Some(data) = preferred.as_deref().and_then(|iface| {
+        networks
+            .iter()
+            .find_map(|(name, data)| (name.as_str() == iface).then_some(data))
+    }) {
+        (data.received(), data.transmitted())
+    } else {
+        let mut rx = 0u64;
+        let mut tx = 0u64;
+        let mut found = false;
+
+        for (name, data) in &networks {
+            if is_loopback_iface(name) {
+                continue;
+            }
+            rx = rx.saturating_add(data.received());
+            tx = tx.saturating_add(data.transmitted());
+            found = true;
+        }
+
+        if !found {
+            return None;
+        }
+        (rx, tx)
+    };
+
+    let rx_rate = rx_bytes as f64 / elapsed;
+    let tx_rate = tx_bytes as f64 / elapsed;
+
+    Some(ModuleData {
+        key: "Network".into(),
+        value: format!("RX {}, TX {}", format_rate(rx_rate), format_rate(tx_rate)),
+    })
 }
 
 /// Formats a bytes-per-second throughput value as `B/s`, `KB/s`, or `MB/s`.
-#[cfg(any(target_os = "linux", test))]
 fn format_rate(bytes_per_sec: f64) -> String {
     if bytes_per_sec >= 1_048_576.0 {
         format!("{:.1} MB/s", bytes_per_sec / 1_048_576.0)
@@ -175,5 +191,15 @@ mod tests {
         assert_eq!(format_rate(512.0), "512 B/s");
         assert_eq!(format_rate(1_536.0), "1.5 KB/s");
         assert_eq!(format_rate(2_621_440.0), "2.5 MB/s");
+    }
+
+    #[test]
+    fn loopback_interface_filter() {
+        assert!(is_loopback_iface("lo"));
+        assert!(is_loopback_iface("lo0"));
+        assert!(is_loopback_iface("Loopback Pseudo-Interface 1"));
+        assert!(!is_loopback_iface("wlp6s0"));
+        assert!(!is_loopback_iface("en0"));
+        assert!(!is_loopback_iface("Ethernet"));
     }
 }
