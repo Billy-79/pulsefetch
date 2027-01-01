@@ -68,96 +68,128 @@ pub(super) fn probe_uptime() -> ModuleData {
     }
 }
 
-/// Counts installed packages across common Linux and macOS package managers
-/// (dpkg, pacman, rpm, apk, nix, brew, snap, flatpak).
+/// Counts installed packages across Linux, macOS, and Windows package managers.
 pub(super) fn probe_packages() -> ModuleData {
     let mut parts = Vec::new();
 
-    // 1. Debian/Ubuntu (dpkg) — reading the status file directly is much faster than `dpkg -l`
-    if let Ok(status) = fs::read_to_string("/var/lib/dpkg/status") {
-        let count = status
-            .lines()
-            .filter(|line| *line == "Status: install ok installed")
-            .count();
-        if count > 0 {
-            parts.push(format!("{count} (dpkg)"));
+    #[cfg(not(target_os = "windows"))]
+    {
+        // 1. Debian/Ubuntu (dpkg) — reading the status file directly is much faster than `dpkg -l`
+        if let Ok(status) = fs::read_to_string("/var/lib/dpkg/status") {
+            let count = status
+                .lines()
+                .filter(|line| *line == "Status: install ok installed")
+                .count();
+            if count > 0 {
+                parts.push(format!("{count} (dpkg)"));
+            }
         }
-    }
 
-    // 2. Arch Linux (pacman)
-    if let Ok(entries) = fs::read_dir("/var/lib/pacman/local") {
-        let count = entries.filter_map(Result::ok).count().saturating_sub(1);
-        if count > 0 {
-            parts.push(format!("{count} (pacman)"));
+        // 2. Arch Linux (pacman)
+        if let Ok(entries) = fs::read_dir("/var/lib/pacman/local") {
+            let count = entries.filter_map(Result::ok).count().saturating_sub(1);
+            if count > 0 {
+                parts.push(format!("{count} (pacman)"));
+            }
         }
-    }
 
-    // 3. Fedora / RHEL / openSUSE (rpm)
-    if std::path::Path::new("/var/lib/rpm").exists() {
-        if let Ok(out) = Command::new("rpm").arg("-qa").output() {
-            if out.status.success() {
-                let count = String::from_utf8_lossy(&out.stdout).lines().count();
-                if count > 0 {
-                    parts.push(format!("{count} (rpm)"));
+        // 3. Fedora / RHEL / openSUSE (rpm)
+        if std::path::Path::new("/var/lib/rpm").exists() {
+            if let Ok(out) = Command::new("rpm").arg("-qa").output() {
+                if out.status.success() {
+                    let count = String::from_utf8_lossy(&out.stdout).lines().count();
+                    if count > 0 {
+                        parts.push(format!("{count} (rpm)"));
+                    }
                 }
+            }
+        }
+
+        // 4. Alpine Linux (apk) — each installed package has one `P:` name line
+        if let Ok(db) = fs::read_to_string("/lib/apk/db/installed") {
+            let count = db.lines().filter(|line| line.starts_with("P:")).count();
+            if count > 0 {
+                parts.push(format!("{count} (apk)"));
+            }
+        }
+
+        // 5. NixOS (system profile)
+        if let Ok(entries) = fs::read_dir("/run/current-system/sw/bin") {
+            let count = entries.filter_map(Result::ok).count();
+            if count > 0 {
+                parts.push(format!("{count} (nix)"));
+            }
+        }
+
+        // 6. Homebrew (macOS Apple Silicon, Intel, or Linuxbrew)
+        for cellar in [
+            "/opt/homebrew/Cellar",
+            "/usr/local/Cellar",
+            "/home/linuxbrew/.linuxbrew/Cellar",
+        ] {
+            if let Ok(entries) = fs::read_dir(cellar) {
+                let count = entries
+                    .filter_map(Result::ok)
+                    .filter(|e| e.path().is_dir())
+                    .count();
+                if count > 0 {
+                    parts.push(format!("{count} (brew)"));
+                    break;
+                }
+            }
+        }
+
+        // 7. Snap packages (exclude the `bin` helper folder)
+        if let Ok(entries) = fs::read_dir("/snap") {
+            let count = entries
+                .filter_map(Result::ok)
+                .filter(|e| {
+                    let name = e.file_name();
+                    let name = name.to_string_lossy();
+                    e.path().is_dir() && name != "bin"
+                })
+                .count();
+            if count > 0 {
+                parts.push(format!("{count} (snap)"));
+            }
+        }
+
+        // 8. Flatpak apps
+        if let Ok(entries) = fs::read_dir("/var/lib/flatpak/app") {
+            let count = entries.filter_map(Result::ok).count();
+            if count > 0 {
+                parts.push(format!("{count} (flatpak)"));
             }
         }
     }
 
-    // 4. Alpine Linux (apk) — each installed package has one `P:` name line
-    if let Ok(db) = fs::read_to_string("/lib/apk/db/installed") {
-        let count = db.lines().filter(|line| line.starts_with("P:")).count();
-        if count > 0 {
-            parts.push(format!("{count} (apk)"));
-        }
-    }
-
-    // 5. NixOS (system profile)
-    if let Ok(entries) = fs::read_dir("/run/current-system/sw/bin") {
-        let count = entries.filter_map(Result::ok).count();
-        if count > 0 {
-            parts.push(format!("{count} (nix)"));
-        }
-    }
-
-    // 6. Homebrew (macOS Apple Silicon, Intel, or Linuxbrew)
-    for cellar in [
-        "/opt/homebrew/Cellar",
-        "/usr/local/Cellar",
-        "/home/linuxbrew/.linuxbrew/Cellar",
-    ] {
-        if let Ok(entries) = fs::read_dir(cellar) {
+    #[cfg(target_os = "windows")]
+    {
+        // 1. Chocolatey (direct directory read — sub-millisecond and safe for `--live`)
+        let choco_lib = env::var("ChocolateyInstall")
+            .map(|p| format!("{p}\\lib"))
+            .unwrap_or_else(|_| r"C:\ProgramData\chocolatey\lib".into());
+        if let Ok(entries) = fs::read_dir(choco_lib) {
             let count = entries
                 .filter_map(Result::ok)
                 .filter(|e| e.path().is_dir())
                 .count();
             if count > 0 {
-                parts.push(format!("{count} (brew)"));
-                break;
+                parts.push(format!("{count} (choco)"));
             }
         }
-    }
 
-    // 7. Snap packages (exclude the `bin` helper folder)
-    if let Ok(entries) = fs::read_dir("/snap") {
-        let count = entries
-            .filter_map(Result::ok)
-            .filter(|e| {
-                let name = e.file_name();
-                let name = name.to_string_lossy();
-                e.path().is_dir() && name != "bin"
-            })
-            .count();
-        if count > 0 {
-            parts.push(format!("{count} (snap)"));
-        }
-    }
-
-    // 8. Flatpak apps
-    if let Ok(entries) = fs::read_dir("/var/lib/flatpak/app") {
-        let count = entries.filter_map(Result::ok).count();
-        if count > 0 {
-            parts.push(format!("{count} (flatpak)"));
+        // 2. Scoop (user apps directory)
+        if let Ok(home) = env::var("USERPROFILE") {
+            if let Ok(entries) = fs::read_dir(format!("{home}\\scoop\\apps")) {
+                let count = entries
+                    .filter_map(Result::ok)
+                    .filter(|e| e.path().is_dir() && e.file_name() != "scoop")
+                    .count();
+                if count > 0 {
+                    parts.push(format!("{count} (scoop)"));
+                }
+            }
         }
     }
 
@@ -173,114 +205,263 @@ pub(super) fn probe_packages() -> ModuleData {
     }
 }
 
-/// Detects the user's shell name and version (e.g., `bash 5.3.9`).
-pub(super) fn probe_shell() -> ModuleData {
-    let shell_path = env::var("SHELL").unwrap_or_else(|_| "Unknown".into());
+/// Extracts the first numeric version token from the first line of `--version` output
+/// (e.g., `"5.3.9(1)-release"` -> `"5.3.9"`).
+fn extract_first_version_token(text: &str) -> Option<String> {
+    let first_line = text.lines().next()?;
+    first_line
+        .split_whitespace()
+        .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        .map(|tok| tok.split(['(', '-', ',']).next().unwrap_or(tok).to_string())
+}
+
+/// Resolves a POSIX shell path and queries its `--version`.
+fn format_unix_shell(shell_path: &str) -> String {
     let shell_name = shell_path
-        .rsplit('/')
+        .rsplit(['/', '\\'])
         .next()
-        .unwrap_or(&shell_path)
+        .unwrap_or(shell_path)
         .to_string();
 
-    let version = Command::new(&shell_path)
+    let version = Command::new(shell_path)
         .arg("--version")
         .output()
         .ok()
         .and_then(|out| String::from_utf8(out.stdout).ok())
-        .and_then(|text| {
-            // Grab the first line and extract the version token (e.g., "5.3.9(1)-release" -> "5.3.9")
-            let first_line = text.lines().next()?;
-            first_line
-                .split_whitespace()
-                .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()))
-                .map(|tok| tok.split(['(', '-', ',']).next().unwrap_or(tok).to_string())
-        });
+        .and_then(|text| extract_first_version_token(&text));
 
-    let value = match version {
+    match version {
         Some(ver) => format!("{shell_name} {ver}"),
         None => shell_name,
-    };
-
-    ModuleData {
-        key: "Shell".into(),
-        value,
     }
 }
 
-/// Detects the active Desktop Environment and its version (e.g., `GNOME 50.1`).
+/// Detects the user's shell name and version (e.g., `bash 5.3.9`, `pwsh 7.4.6`).
+pub(super) fn probe_shell() -> ModuleData {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let shell_path = env::var("SHELL").unwrap_or_else(|_| "Unknown".into());
+        ModuleData {
+            key: "Shell".into(),
+            value: format_unix_shell(&shell_path),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        // 1. Git Bash / MSYS2 / Cygwin
+        if let Some(shell_path) = env::var("SHELL").ok().filter(|s| !s.trim().is_empty()) {
+            return ModuleData {
+                key: "Shell".into(),
+                value: format_unix_shell(&shell_path),
+            };
+        }
+
+        // 2. PowerShell 7+ (`pwsh`)
+        if env::var("POWERSHELL_DISTRIBUTION_CHANNEL").is_ok() {
+            let ver = Command::new("pwsh")
+                .arg("--version")
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+                .and_then(|t| extract_first_version_token(&t));
+            let value = match ver {
+                Some(v) => format!("pwsh {v}"),
+                None => "pwsh".into(),
+            };
+            return ModuleData {
+                key: "Shell".into(),
+                value,
+            };
+        }
+
+        // 3. Command Prompt (`cmd.exe`) sets `PROMPT`
+        if env::var("PROMPT").is_ok() {
+            let name = env::var("COMSPEC")
+                .ok()
+                .and_then(|p| p.rsplit(['\\', '/']).next().map(String::from))
+                .unwrap_or_else(|| "cmd.exe".into());
+            return ModuleData {
+                key: "Shell".into(),
+                value: name,
+            };
+        }
+
+        // 4. Windows PowerShell 5.1
+        if env::var("PSModulePath").is_ok() {
+            let ver = Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-Command",
+                    "$PSVersionTable.PSVersion.ToString()",
+                ])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            let value = match ver {
+                Some(v) => format!("PowerShell {v}"),
+                None => "PowerShell".into(),
+            };
+            return ModuleData {
+                key: "Shell".into(),
+                value,
+            };
+        }
+
+        // 5. Fallback to `COMSPEC`
+        let fallback = env::var("COMSPEC")
+            .ok()
+            .and_then(|p| p.rsplit(['\\', '/']).next().map(String::from))
+            .unwrap_or_else(|| "Unknown".into());
+
+        ModuleData {
+            key: "Shell".into(),
+            value: fallback,
+        }
+    }
+}
+
+/// Maps a Windows build number to its desktop shell design language (`Fluent` vs `Aero`).
+#[cfg(any(target_os = "windows", test))]
+fn windows_de_from_build(kernel_ver: Option<&str>) -> &'static str {
+    let build = kernel_ver
+        .and_then(|s| s.split('.').next())
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(0);
+    if build >= 22_000 {
+        "Fluent"
+    } else {
+        "Aero"
+    }
+}
+
+/// Detects the active Desktop Environment and its version (e.g., `GNOME 50.1`, `Aqua`, `Fluent`).
 pub(super) fn probe_de() -> ModuleData {
-    let raw = env::var("XDG_CURRENT_DESKTOP")
-        .or_else(|_| env::var("DESKTOP_SESSION"))
-        .unwrap_or_else(|_| "Unknown".into());
-    let name = raw.rsplit(':').next().unwrap_or(&raw).to_string();
-
-    let version_cmd = match name.to_lowercase().as_str() {
-        "gnome" => Some(("gnome-shell", "--version")),
-        "kde" | "plasma" => Some(("plasmashell", "--version")),
-        "xfce" => Some(("xfce4-session", "--version")),
-        _ => None,
-    };
-
-    let version = version_cmd.and_then(|(bin, arg)| {
-        let out = Command::new(bin).arg(arg).output().ok()?;
-        let text = String::from_utf8(out.stdout).ok()?;
-        text.split_whitespace()
-            .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()))
-            .map(String::from)
-    });
-
-    let value = match version {
-        Some(ver) => format!("{name} {ver}"),
-        None => name,
-    };
-
-    ModuleData {
-        key: "DE".into(),
-        value,
+    #[cfg(target_os = "macos")]
+    {
+        ModuleData {
+            key: "DE".into(),
+            value: "Aqua".into(),
+        }
     }
-}
 
-/// Detects the Window Manager / Compositor and display server protocol (Wayland vs X11).
-pub(super) fn probe_wm() -> ModuleData {
-    let session = env::var("XDG_SESSION_TYPE").unwrap_or_default();
-    let desktop = env::var("XDG_CURRENT_DESKTOP")
-        .unwrap_or_default()
-        .to_lowercase();
+    #[cfg(target_os = "windows")]
+    {
+        let kernel = System::kernel_version();
+        ModuleData {
+            key: "DE".into(),
+            value: windows_de_from_build(kernel.as_deref()).into(),
+        }
+    }
 
-    let wm_name = if env::var("HYPRLAND_INSTANCE_SIGNATURE").is_ok() {
-        "Hyprland"
-    } else if env::var("SWAYSOCK").is_ok() {
-        "Sway"
-    } else if desktop.contains("gnome") {
-        "Mutter"
-    } else if desktop.contains("kde") || desktop.contains("plasma") {
-        "KWin"
-    } else if desktop.contains("xfce") {
-        "Xfwm4"
-    } else if desktop.contains("cinnamon") {
-        "Muffin"
-    } else {
-        "Unknown"
-    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let raw = env::var("XDG_CURRENT_DESKTOP")
+            .or_else(|_| env::var("DESKTOP_SESSION"))
+            .unwrap_or_else(|_| "Unknown".into());
+        let name = raw.rsplit(':').next().unwrap_or(&raw).to_string();
 
-    let value = if !session.is_empty() && wm_name != "Unknown" {
-        let mut chars = session.chars();
-        let proto = match chars.next() {
-            Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
-            None => session,
+        let version_cmd = match name.to_lowercase().as_str() {
+            "gnome" => Some(("gnome-shell", "--version")),
+            "kde" | "plasma" => Some(("plasmashell", "--version")),
+            "xfce" => Some(("xfce4-session", "--version")),
+            _ => None,
         };
-        format!("{wm_name} ({proto})")
-    } else {
-        wm_name.into()
-    };
 
-    ModuleData {
-        key: "WM".into(),
-        value,
+        let version = version_cmd.and_then(|(bin, arg)| {
+            let out = Command::new(bin).arg(arg).output().ok()?;
+            let text = String::from_utf8(out.stdout).ok()?;
+            text.split_whitespace()
+                .find(|tok| tok.chars().next().is_some_and(|c| c.is_ascii_digit()))
+                .map(String::from)
+        });
+
+        let value = match version {
+            Some(ver) => format!("{name} {ver}"),
+            None => name,
+        };
+
+        ModuleData {
+            key: "DE".into(),
+            value,
+        }
     }
 }
 
-/// Detects the active terminal emulator and its version (e.g., `Ptyxis 50.1`).
+/// Detects the Window Manager / Compositor and display server protocol.
+pub(super) fn probe_wm() -> ModuleData {
+    #[cfg(target_os = "macos")]
+    {
+        ModuleData {
+            key: "WM".into(),
+            value: "Quartz Compositor".into(),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        ModuleData {
+            key: "WM".into(),
+            value: "Desktop Window Manager".into(),
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let session = env::var("XDG_SESSION_TYPE").unwrap_or_default();
+        let desktop = env::var("XDG_CURRENT_DESKTOP")
+            .unwrap_or_default()
+            .to_lowercase();
+
+        let wm_name = if env::var("HYPRLAND_INSTANCE_SIGNATURE").is_ok() {
+            "Hyprland"
+        } else if env::var("SWAYSOCK").is_ok() {
+            "Sway"
+        } else if desktop.contains("gnome") {
+            "Mutter"
+        } else if desktop.contains("kde") || desktop.contains("plasma") {
+            "KWin"
+        } else if desktop.contains("xfce") {
+            "Xfwm4"
+        } else if desktop.contains("cinnamon") {
+            "Muffin"
+        } else {
+            "Unknown"
+        };
+
+        let value = if !session.is_empty() && wm_name != "Unknown" {
+            let mut chars = session.chars();
+            let proto = match chars.next() {
+                Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+                None => session,
+            };
+            format!("{wm_name} ({proto})")
+        } else {
+            wm_name.into()
+        };
+
+        ModuleData {
+            key: "WM".into(),
+            value,
+        }
+    }
+}
+
+/// Normalizes common `TERM_PROGRAM` identifiers into clean display names.
+fn normalize_terminal_name(raw: &str) -> &str {
+    match raw {
+        "Apple_Terminal" => "Apple Terminal",
+        "iTerm.app" => "iTerm2",
+        "vscode" => "VS Code",
+        other => other,
+    }
+}
+
+/// Detects the active terminal emulator and its version (e.g., `Ptyxis 50.1`, `Windows Terminal`).
 pub(super) fn probe_terminal() -> ModuleData {
     if let Ok(ver) = env::var("PTYXIS_VERSION") {
         let value = if ver.is_empty() {
@@ -294,14 +475,29 @@ pub(super) fn probe_terminal() -> ModuleData {
         };
     }
 
-    let name = env::var("TERM_PROGRAM")
+    if env::var("WT_SESSION").is_ok() {
+        return ModuleData {
+            key: "Terminal".into(),
+            value: "Windows Terminal".into(),
+        };
+    }
+
+    if env::var("ConEmuPID").is_ok() {
+        return ModuleData {
+            key: "Terminal".into(),
+            value: "ConEmu".into(),
+        };
+    }
+
+    let raw_name = env::var("TERM_PROGRAM")
         .or_else(|_| env::var("TERMINAL_EMULATOR"))
         .or_else(|_| env::var("TERM"))
         .unwrap_or_else(|_| "Unknown".into());
+    let name = normalize_terminal_name(&raw_name);
 
     let value = match env::var("TERM_PROGRAM_VERSION") {
         Ok(ver) if !ver.is_empty() => format!("{name} {ver}"),
-        _ => name,
+        _ => name.into(),
     };
 
     ModuleData {
@@ -310,14 +506,48 @@ pub(super) fn probe_terminal() -> ModuleData {
     }
 }
 
-/// Detects the system locale from `$LC_ALL` or `$LANG`.
+/// Detects the system locale from `$LC_ALL` / `$LANG` (or PowerShell `Get-Culture` on Windows).
 pub(super) fn probe_locale() -> ModuleData {
     let locale = env::var("LC_ALL")
         .or_else(|_| env::var("LANG"))
-        .unwrap_or_else(|_| "Unknown".into());
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+
+    #[cfg(target_os = "windows")]
+    let locale = locale.or_else(|| {
+        Command::new("powershell")
+            .args(["-NoProfile", "-Command", "(Get-Culture).Name"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    });
 
     ModuleData {
         key: "Locale".into(),
-        value: locale,
+        value: locale.unwrap_or_else(|| "Unknown".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_de_maps_build_numbers() {
+        assert_eq!(windows_de_from_build(Some("26100")), "Fluent");
+        assert_eq!(windows_de_from_build(Some("22631")), "Fluent");
+        assert_eq!(windows_de_from_build(Some("19045")), "Aero");
+        assert_eq!(windows_de_from_build(None), "Aero");
+    }
+
+    #[test]
+    fn terminal_name_normalization() {
+        assert_eq!(normalize_terminal_name("Apple_Terminal"), "Apple Terminal");
+        assert_eq!(normalize_terminal_name("iTerm.app"), "iTerm2");
+        assert_eq!(normalize_terminal_name("vscode"), "VS Code");
+        assert_eq!(normalize_terminal_name("WezTerm"), "WezTerm");
     }
 }
