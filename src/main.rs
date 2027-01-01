@@ -26,19 +26,20 @@ fn main() {
 
     // If `--live` is passed, launch the real-time TUI dashboard and exit when the user quits
     if args.live {
-        if let Err(err) = live::run(
-            &cfg.modules,
-            &cfg.disks,
-            &active_theme,
+        let live_opts = live::LiveOptions {
+            wanted_modules: &cfg.modules,
+            disks: &cfg.disks,
+            initial_theme: &active_theme,
             custom_theme,
-            args.logo.as_deref(),
-            logo_file.as_deref(),
+            logo_override: args.logo.as_deref(),
+            logo_file: logo_file.as_deref(),
             no_color,
-            !args.no_logo,
-            show_bars,
+            initial_show_logo: !args.no_logo,
+            initial_show_bars: show_bars,
             ascii,
-            args.interval,            
-        ) {
+            interval_ms: args.interval,
+        };
+        if let Err(err) = live::run(&live_opts) {
             eprintln!("pulsefetch: live mode error: {err}");
         }
         return;
@@ -75,15 +76,15 @@ fn main() {
             .unwrap_or("Linux")
     });
 
-    render::render_card(
-        &data, 
+    let render_opts = render::RenderOptions {
         os_name,
-        logo_file.as_deref(),
-        &active_theme, 
+        logo_file: logo_file.as_deref(),
+        theme_name: &active_theme,
         custom_theme,
-        no_color, 
-        !args.no_logo,
+        no_color,
+        show_logo: !args.no_logo,
         show_bars,
         ascii,
-    );
+    };
+    render::render_card(&data, &render_opts);
 }

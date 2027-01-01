@@ -373,47 +373,44 @@ fn build_color_swatch_rows(inner_width: usize) -> [String; 2] {
     [row1, row2]
 }
 
+/// Display and styling options shared across static and live rendering.
+pub struct RenderOptions<'a> {
+    pub os_name: &'a str,
+    pub logo_file: Option<&'a str>,
+    pub theme_name: &'a str,
+    pub custom_theme: Option<&'a CustomTheme>,
+    pub no_color: bool,
+    pub show_logo: bool,
+    pub show_bars: bool,
+    pub ascii: bool,
+}
+
 /// Builds the final rendered lines (Bento card + optional side-by-side logo).
-/// Returning a `Vec<String>` lets both static mode and `--live` raw-terminal mode share the exact same layout.
-pub fn build_output_lines(
-    data: &[ModuleData],
-    os_name: &str,
-    logo_file: Option<&str>,
-    theme_name: &str,
-    custom_theme: Option<&CustomTheme>,
-    no_color: bool,
-    show_logo: bool,
-    show_bars: bool,
-    ascii: bool,
-) -> Vec<String> {
-    let theme = custom_theme
+pub fn build_output_lines(data: &[ModuleData], opts: &RenderOptions<'_>) -> Vec<String> {
+    let theme = opts
+        .custom_theme
         .and_then(Theme::from_custom)
-        .unwrap_or_else(|| Theme::from_name(theme_name));
-    build_output_lines_with_theme(data, os_name, logo_file, theme, no_color, show_logo, show_bars, ascii)
+        .unwrap_or_else(|| Theme::from_name(opts.theme_name));
+    build_output_lines_with_theme(data, opts, theme)
 }
 
 fn build_output_lines_with_theme(
     data: &[ModuleData],
-    os_name: &str,
-    logo_file: Option<&str>,
+    opts: &RenderOptions<'_>,
     theme: Theme,
-    no_color: bool,
-    show_logo: bool,
-    show_bars: bool,
-    ascii: bool,
 ) -> Vec<String> {
-    let card_lines = build_card_lines(data, &theme, no_color, show_bars, ascii);
+    let card_lines = build_card_lines(data, &theme, opts.no_color, opts.show_bars, opts.ascii);
 
-    if !show_logo {
+    if !opts.show_logo {
         return card_lines;
     }
 
-    let (logo_lines, logo_width) = logo_file
-        .and_then(|path| logo::render_logo_file(path, &theme, no_color))
-        .unwrap_or_else(|| logo::render_logo(os_name, theme, no_color));
-    
-    let total_rows = logo_lines.len().max(card_lines.len());
+    let (logo_lines, logo_width) = opts
+        .logo_file
+        .and_then(|path| logo::render_logo_file(path, &theme, opts.no_color))
+        .unwrap_or_else(|| logo::render_logo(opts.os_name, theme, opts.no_color));
 
+    let total_rows = logo_lines.len().max(card_lines.len());
     let logo_offset = (total_rows - logo_lines.len()) / 2;
     let card_offset = (total_rows - card_lines.len()) / 2;
     let empty_logo = " ".repeat(logo_width);
@@ -440,31 +437,8 @@ fn build_output_lines_with_theme(
 }
 
 /// Prints the Bento card (and optional logo) to stdout in standard static mode.
-pub fn render_card(
-    data: &[ModuleData],
-    os_name: &str,
-    logo_file: Option<&str>,
-    theme_name: &str,
-    custom_theme: Option<&CustomTheme>,
-    no_color: bool,
-    show_logo: bool,
-    show_bars: bool,
-    ascii:bool,
-) {
-    let theme = custom_theme
-        .and_then(Theme::from_custom)
-        .unwrap_or_else(|| Theme::from_name(theme_name));
-
-    for line in build_output_lines_with_theme(
-        data, 
-        os_name,
-        logo_file,
-        theme, 
-        no_color, 
-        show_logo, 
-        show_bars,
-        ascii,
-    ) {
+pub fn render_card(data: &[ModuleData], opts: &RenderOptions<'_>) {
+    for line in build_output_lines(data, opts) {
         println!("{line}");
     }
 }

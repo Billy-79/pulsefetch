@@ -16,7 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with: 
+          components: clippy
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
       - name: Build release binary
         run: cargo build --release
       - name: Run tests
         run: cargo test
+      - name: Smoke test CLI output
+        run: cargo run --release -- --json

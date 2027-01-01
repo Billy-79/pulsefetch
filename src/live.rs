@@ -34,37 +34,40 @@ impl Drop for TerminalGuard {
     }
 }
 
+/// Configuration for the interactive `--live` TUI dashboard.
+pub struct LiveOptions<'a> {
+    pub wanted_modules: &'a [String],
+    pub disks: &'a [String],
+    pub initial_theme: &'a str,
+    pub custom_theme: Option<&'a CustomTheme>,
+    pub logo_override: Option<&'a str>,
+    pub logo_file: Option<&'a str>,
+    pub no_color: bool,
+    pub initial_show_logo: bool,
+    pub initial_show_bars: bool,
+    pub ascii: bool,
+    pub interval_ms: u64,
+}
+
 /// Runs `pulsefetch` as an interactive, real-time TUI dashboard.
-pub fn run(
-    wanted_modules: &[String],
-    disks: &[String],
-    initial_theme: &str,
-    custom_theme: Option<&CustomTheme>,
-    logo_override: Option<&str>,
-    logo_file: Option<&str>,
-    no_color: bool,
-    initial_show_logo: bool,
-    initial_show_bars: bool,
-    ascii: bool,
-    interval_ms: u64,
-) -> io::Result<()> {
+pub fn run(opts: &LiveOptions<'_>) -> io::Result<()> {
     let _guard = TerminalGuard::enter()?;
-    
-    let mut use_custom = custom_theme.is_some();
+
+    let mut use_custom = opts.custom_theme.is_some();
     let mut theme_idx = THEMES
         .iter()
-        .position(|&t| t.eq_ignore_ascii_case(initial_theme))
+        .position(|&t| t.eq_ignore_ascii_case(opts.initial_theme))
         .unwrap_or(0);
-    let mut show_logo = initial_show_logo;
-    let mut show_bars = initial_show_bars;
-    let refresh_every = Duration::from_millis(interval_ms.max(200));
+    let mut show_logo = opts.initial_show_logo;
+    let mut show_bars = opts.initial_show_bars;
+    let refresh_every = Duration::from_millis(opts.interval_ms.max(200));
 
     loop {
         let frame_start = Instant::now();
-        let active_custom = if use_custom { custom_theme } else { None };
+        let active_custom = if use_custom { opts.custom_theme } else { None };
         let active_theme = THEMES[theme_idx];
         let theme_label = if use_custom {
-            custom_theme
+            opts.custom_theme
                 .and_then(|c| c.name.as_deref())
                 .unwrap_or("custom")
         } else {
@@ -72,8 +75,8 @@ pub fn run(
         };
 
         // 1. Collect fresh system metrics in parallel
-        let all_data = modules::collect_all(disks);
-        let os_name = logo_override.unwrap_or_else(|| {
+        let all_data = modules::collect_all(opts.disks);
+        let os_name = opts.logo_override.unwrap_or_else(|| {
             all_data
                 .iter()
                 .find(|item| item.key.eq_ignore_ascii_case("OS"))
@@ -81,7 +84,8 @@ pub fn run(
                 .unwrap_or("Linux")
         });
 
-        let data: Vec<_> = wanted_modules
+        let data: Vec<_> = opts
+            .wanted_modules
             .iter()
             .flat_map(|wanted| {
                 all_data
@@ -92,17 +96,18 @@ pub fn run(
             .collect();
 
         // 2. Render frame in place from top-left (0, 0)
-        let lines = render::build_output_lines(
-            &data, 
+        let render_opts = render::RenderOptions {
             os_name,
-            logo_file,
-            active_theme, 
-            active_custom, 
-            no_color, 
+            logo_file: opts.logo_file,
+            theme_name: active_theme,
+            custom_theme: active_custom,
+            no_color: opts.no_color,
             show_logo,
             show_bars,
-            ascii
-        );
+            ascii: opts.ascii,
+        };
+        let lines = render::build_output_lines(&data, &render_opts);
+
         let mut stdout = io::stdout();
         execute!(stdout, MoveTo(0, 0), Clear(ClearType::All))?;
 
@@ -115,7 +120,7 @@ pub fn run(
             "  [q/Esc] quit   [t] theme ({theme_label})   [b] toggle bars   [l] toggle logo   [refresh: {}ms]",
             refresh_every.as_millis()
         );
-        if no_color {
+        if opts.no_color {
             write!(stdout, "\r\n{help_text}\r\n")?;
         } else {
             write!(stdout, "\r\n{}\r\n", help_text.dimmed())?;
@@ -135,7 +140,8 @@ pub fn run(
                             if use_custom {
                                 use_custom = false;
                                 theme_idx = 0;
-                            } else if theme_idx + 1 >= THEMES.len() && custom_theme.is_some() {
+                            } else if theme_idx + 1 >= THEMES.len() && opts.custom_theme.is_some()
+                            {
                                 use_custom = true;
                             } else {
                                 theme_idx = (theme_idx + 1) % THEMES.len();
