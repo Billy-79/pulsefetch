@@ -2,7 +2,7 @@ use super::ModuleData;
 #[cfg(target_os = "linux")]
 use std::fs;
 use std::net::UdpSocket;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use std::process::Command;
 use std::thread;
 use std::time::Instant;
@@ -48,7 +48,54 @@ pub(super) fn probe_local_ip() -> Option<ModuleData> {
     })
 }
 
-/// Detects the connected Wi-Fi SSID on Linux; auto-hides on wired/offline systems.
+/// Parses the Wi-Fi SSID from macOS `ipconfig getsummary <iface>` output.
+#[cfg(any(target_os = "macos", test))]
+fn parse_macos_ipconfig_ssid(text: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let (key, val) = line.split_once(':')?;
+        if key.trim() != "SSID" {
+            return None;
+        }
+        let ssid = val.trim();
+        if ssid.is_empty() || ssid == "<redacted>" {
+            None
+        } else {
+            Some(ssid.to_string())
+        }
+    })
+}
+
+/// Parses the Wi-Fi SSID from macOS `networksetup -getairportnetwork <iface>` output.
+#[cfg(any(target_os = "macos", test))]
+fn parse_macos_networksetup_ssid(text: &str) -> Option<String> {
+    let line = text.lines().next()?.trim();
+    let ssid = line.strip_prefix("Current Wi-Fi Network:")?.trim();
+    if ssid.is_empty() || ssid == "<redacted>" {
+        None
+    } else {
+        Some(ssid.to_string())
+    }
+}
+
+/// Parses the connected Wi-Fi SSID from Windows `netsh wlan show interfaces` output.
+#[cfg(any(target_os = "windows", test))]
+fn parse_windows_wifi(text: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let (key, val) = line.split_once(':')?;
+        if !key.trim().eq_ignore_ascii_case("SSID") {
+            return None;
+        }
+        let ssid = val.trim();
+        if ssid.is_empty() {
+            None
+        } else {
+            Some(ssid.to_string())
+        }
+    })
+}
+
+/// Detects the connected Wi-Fi SSID across Linux, macOS, and Windows;
+/// auto-hides on wired or offline systems.
 pub(super) fn probe_wifi() -> Option<ModuleData> {
     #[cfg(target_os = "linux")]
     {
@@ -104,7 +151,56 @@ pub(super) fn probe_wifi() -> Option<ModuleData> {
         })
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        for iface in ["en0", "en1"] {
+            let ssid = Command::new("ipconfig")
+                .args(["getsummary", iface])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+                .and_then(|text| parse_macos_ipconfig_ssid(&text))
+                .or_else(|| {
+                    let out = Command::new("networksetup")
+                        .args(["-getairportnetwork", iface])
+                        .output()
+                        .ok()?;
+                    if !out.status.success() {
+                        return None;
+                    }
+                    let text = String::from_utf8(out.stdout).ok()?;
+                    parse_macos_networksetup_ssid(&text)
+                });
+
+            if let Some(ssid) = ssid {
+                return Some(ModuleData {
+                    key: "Wi-Fi".into(),
+                    value: ssid,
+                });
+            }
+        }
+        None
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let out = Command::new("netsh")
+            .args(["wlan", "show", "interfaces"])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let text = String::from_utf8(out.stdout).ok()?;
+        let ssid = parse_windows_wifi(&text)?;
+        Some(ModuleData {
+            key: "Wi-Fi".into(),
+            value: ssid,
+        })
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {
         None
     }
@@ -201,5 +297,32 @@ mod tests {
         assert!(!is_loopback_iface("wlp6s0"));
         assert!(!is_loopback_iface("en0"));
         assert!(!is_loopback_iface("Ethernet"));
+    }
+
+    #[test]
+    fn macos_wifi_parsing() {
+        let summary = "  BSSID : aa:bb:cc:dd:ee:ff\n  SSID : CoffeeShop_5G\n  Security : WPA2\n";
+        assert_eq!(parse_macos_ipconfig_ssid(summary), Some("CoffeeShop_5G".into()));
+
+        let redacted = "  SSID : <redacted>\n";
+        assert_eq!(parse_macos_ipconfig_ssid(redacted), None);
+
+        assert_eq!(
+            parse_macos_networksetup_ssid("Current Wi-Fi Network: HomeFiber\n"),
+            Some("HomeFiber".into())
+        );
+        assert_eq!(
+            parse_macos_networksetup_ssid("You are not associated with an AirPort network.\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn windows_wifi_parsing() {
+        let connected = "\r\n    Name                   : Wi-Fi\r\n    State                  : connected\r\n    SSID                   : Forthnet 2Play\r\n    BSSID                  : 11:22:33:44:55:66\r\n";
+        assert_eq!(parse_windows_wifi(connected), Some("Forthnet 2Play".into()));
+
+        let disconnected = "\r\n    Name                   : Wi-Fi\r\n    State                  : disconnected\r\n";
+        assert_eq!(parse_windows_wifi(disconnected), None);
     }
 }
