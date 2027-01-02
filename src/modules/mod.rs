@@ -48,16 +48,26 @@ pub fn collect_all(configured_disks: &[String]) -> Vec<ModuleData> {
             uptime_handle.join().unwrap(),
             packages_handle.join().unwrap(),
             shell_handle.join().unwrap(),
-            display_handle.join().unwrap(),
-            de_handle.join().unwrap(),
-            wm_handle.join().unwrap(),
-            terminal_handle.join().unwrap(),
-            cpu_handle.join().unwrap(),
-            h_cpu_load.join().unwrap(),
-            gpu_handle.join().unwrap(),
-            mem_handle.join().unwrap(),
-            swap_handle.join().unwrap(),
         ];
+        if let Some(display) = display_handle.join().ok().flatten() {
+            modules.push(display);
+        }
+        if let Some(de) = de_handle.join().ok().flatten() {
+            modules.push(de);
+        }
+        if let Some(wm) = wm_handle.join().ok().flatten() {
+            modules.push(wm);
+        }
+        if let Some(terminal) = terminal_handle.join().ok().flatten() {
+            modules.push(terminal);
+        }
+        modules.push(cpu_handle.join().unwrap());
+        modules.push(h_cpu_load.join().unwrap());
+        if let Some(gpu) = gpu_handle.join().ok().flatten() {
+            modules.push(gpu);
+        }
+        modules.push(mem_handle.join().unwrap());
+        modules.push(swap_handle.join().unwrap());
         modules.extend(disk_handle.join().unwrap());
         if let Some(temps) = h_temps.join().ok().flatten() {
             modules.push(temps);

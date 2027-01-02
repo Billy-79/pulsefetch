@@ -120,7 +120,8 @@ fn parse_windows_gpu(text: &str) -> Option<String> {
 }
 
 /// Detects the primary GPU across Linux (`lspci`), macOS (`system_profiler`), and Windows (CIM).
-pub(super) fn probe_gpu() -> ModuleData {
+/// Auto-hides on headless virtual machines without a reported display controller.
+pub(super) fn probe_gpu() -> Option<ModuleData> {
     #[cfg(target_os = "macos")]
     let gpu = Command::new("system_profiler")
         .args(["SPDisplaysDataType", "-json"])
@@ -128,8 +129,7 @@ pub(super) fn probe_gpu() -> ModuleData {
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|s| parse_macos_gpu(&s))
-        .unwrap_or_else(|| "Unknown GPU".into());
+        .and_then(|s| parse_macos_gpu(&s));
 
     #[cfg(target_os = "windows")]
     let gpu = Command::new("powershell")
@@ -142,8 +142,7 @@ pub(super) fn probe_gpu() -> ModuleData {
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|s| parse_windows_gpu(&s))
-        .unwrap_or_else(|| "Unknown GPU".into());
+        .and_then(|s| parse_windows_gpu(&s));
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let gpu = Command::new("lspci")
@@ -163,13 +162,12 @@ pub(super) fn probe_gpu() -> ModuleData {
                     None
                 }
             })
-        })
-        .unwrap_or_else(|| "Unknown GPU".into());
+        });
 
-    ModuleData {
+    gpu.map(|value| ModuleData {
         key: "GPU".into(),
-        value: gpu,
-    }
+        value,
+    })
 }
 
 /// Detects CPU and GPU temperatures via `sysinfo::Components`; auto-hidden if no sensors exist.
@@ -321,10 +319,11 @@ fn parse_windows_displays(text: &str) -> Option<String> {
             continue;
         }
 
+        // Ignore 0 Hz and 1 Hz placeholder rates reported by virtual adapters (e.g., Hyper-V)
         let hz = parts
             .next()
             .and_then(|s| s.trim().parse::<u32>().ok())
-            .filter(|&h| h > 0);
+            .filter(|&h| h > 1);
 
         let entry = match hz {
             Some(h) => format!("{res}, {h} Hz"),
@@ -344,7 +343,8 @@ fn parse_windows_displays(text: &str) -> Option<String> {
 }
 
 /// Detects connected display resolution, size/refresh rate, and type across Linux, macOS, and Windows.
-pub(super) fn probe_display() -> ModuleData {
+/// Auto-hides on headless systems with no attached displays.
+pub(super) fn probe_display() -> Option<ModuleData> {
     #[cfg(target_os = "macos")]
     {
         let value = Command::new("system_profiler")
@@ -353,13 +353,12 @@ pub(super) fn probe_display() -> ModuleData {
             .ok()
             .filter(|o| o.status.success())
             .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|s| parse_macos_displays(&s))
-            .unwrap_or_else(|| "Unknown".into());
+            .and_then(|s| parse_macos_displays(&s))?;
 
-        ModuleData {
+        Some(ModuleData {
             key: "Display".into(),
             value,
-        }
+        })
     }
 
     #[cfg(target_os = "windows")]
@@ -374,13 +373,12 @@ pub(super) fn probe_display() -> ModuleData {
             .ok()
             .filter(|o| o.status.success())
             .and_then(|o| String::from_utf8(o.stdout).ok())
-            .and_then(|s| parse_windows_displays(&s))
-            .unwrap_or_else(|| "Unknown".into());
+            .and_then(|s| parse_windows_displays(&s))?;
 
-        ModuleData {
+        Some(ModuleData {
             key: "Display".into(),
             value,
-        }
+        })
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -447,13 +445,13 @@ pub(super) fn probe_display() -> ModuleData {
             }
         }
 
-        ModuleData {
-            key: "Display".into(),
-            value: if displays.is_empty() {
-                "Unknown".into()
-            } else {
-                displays.join(", ")
-            },
+        if displays.is_empty() {
+            None
+        } else {
+            Some(ModuleData {
+                key: "Display".into(),
+                value: displays.join(", "),
+            })
         }
     }
 }
@@ -684,10 +682,10 @@ mod tests {
 
     #[test]
     fn windows_display_parsing() {
-        let output = "2560x1440|144\r\n1920x1080|0\r\n2560x1440|144\r\n";
+        let output = "2560x1440|144\r\n1920x1080|0\r\n1024x768|1\r\n2560x1440|144\r\n";
         assert_eq!(
             parse_windows_displays(output),
-            Some("2560x1440, 144 Hz, 1920x1080".into())
+            Some("2560x1440, 144 Hz, 1920x1080, 1024x768".into())
         );
         assert_eq!(parse_windows_displays(""), None);
     }

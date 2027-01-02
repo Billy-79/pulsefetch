@@ -340,30 +340,36 @@ fn windows_de_from_build(kernel_ver: Option<&str>) -> &'static str {
 }
 
 /// Detects the active Desktop Environment and its version (e.g., `GNOME 50.1`, `Aqua`, `Fluent`).
-pub(super) fn probe_de() -> ModuleData {
+/// Auto-hides on headless Linux servers and SSH sessions where no desktop session is active.
+pub(super) fn probe_de() -> Option<ModuleData> {
     #[cfg(target_os = "macos")]
     {
-        ModuleData {
+        Some(ModuleData {
             key: "DE".into(),
             value: "Aqua".into(),
-        }
+        })
     }
 
     #[cfg(target_os = "windows")]
     {
         let kernel = System::kernel_version();
-        ModuleData {
+        Some(ModuleData {
             key: "DE".into(),
             value: windows_de_from_build(kernel.as_deref()).into(),
-        }
+        })
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let raw = env::var("XDG_CURRENT_DESKTOP")
             .or_else(|_| env::var("DESKTOP_SESSION"))
-            .unwrap_or_else(|_| "Unknown".into());
-        let name = raw.rsplit(':').next().unwrap_or(&raw).to_string();
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())?;
+        let name = raw.rsplit(':').next().unwrap_or(&raw).trim().to_string();
+        if name.is_empty() {
+            return None;
+        }
 
         let version_cmd = match name.to_lowercase().as_str() {
             "gnome" => Some(("gnome-shell", "--version")),
@@ -385,29 +391,30 @@ pub(super) fn probe_de() -> ModuleData {
             None => name,
         };
 
-        ModuleData {
+        Some(ModuleData {
             key: "DE".into(),
             value,
-        }
+        })
     }
 }
 
 /// Detects the Window Manager / Compositor and display server protocol.
-pub(super) fn probe_wm() -> ModuleData {
+/// Auto-hides on headless environments where no compositor is active.
+pub(super) fn probe_wm() -> Option<ModuleData> {
     #[cfg(target_os = "macos")]
     {
-        ModuleData {
+        Some(ModuleData {
             key: "WM".into(),
             value: "Quartz Compositor".into(),
-        }
+        })
     }
 
     #[cfg(target_os = "windows")]
     {
-        ModuleData {
+        Some(ModuleData {
             key: "WM".into(),
             value: "Desktop Window Manager".into(),
-        }
+        })
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -430,10 +437,10 @@ pub(super) fn probe_wm() -> ModuleData {
         } else if desktop.contains("cinnamon") {
             "Muffin"
         } else {
-            "Unknown"
+            return None;
         };
 
-        let value = if !session.is_empty() && wm_name != "Unknown" {
+        let value = if !session.is_empty() {
             let mut chars = session.chars();
             let proto = match chars.next() {
                 Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
@@ -444,66 +451,69 @@ pub(super) fn probe_wm() -> ModuleData {
             wm_name.into()
         };
 
-        ModuleData {
+        Some(ModuleData {
             key: "WM".into(),
             value,
-        }
+        })
     }
 }
 
-/// Normalizes common `TERM_PROGRAM` identifiers into clean display names.
-fn normalize_terminal_name(raw: &str) -> &str {
-    match raw {
-        "Apple_Terminal" => "Apple Terminal",
-        "iTerm.app" => "iTerm2",
-        "vscode" => "VS Code",
-        other => other,
+/// Normalizes common `TERM_PROGRAM` identifiers into clean display names,
+/// returning `None` for empty or non-interactive (`dumb`) terminal values.
+fn normalize_terminal_name(raw: &str) -> Option<&str> {
+    match raw.trim() {
+        "" | "dumb" => None,
+        "Apple_Terminal" => Some("Apple Terminal"),
+        "iTerm.app" => Some("iTerm2"),
+        "vscode" => Some("VS Code"),
+        other => Some(other),
     }
 }
 
 /// Detects the active terminal emulator and its version (e.g., `Ptyxis 50.1`, `Windows Terminal`).
-pub(super) fn probe_terminal() -> ModuleData {
+/// Auto-hides in non-interactive shells or CI environments with no terminal emulator.
+pub(super) fn probe_terminal() -> Option<ModuleData> {
     if let Ok(ver) = env::var("PTYXIS_VERSION") {
         let value = if ver.is_empty() {
             "Ptyxis".into()
         } else {
             format!("Ptyxis {ver}")
         };
-        return ModuleData {
+        return Some(ModuleData {
             key: "Terminal".into(),
             value,
-        };
+        });
     }
 
     if env::var("WT_SESSION").is_ok() {
-        return ModuleData {
+        return Some(ModuleData {
             key: "Terminal".into(),
             value: "Windows Terminal".into(),
-        };
+        });
     }
 
     if env::var("ConEmuPID").is_ok() {
-        return ModuleData {
+        return Some(ModuleData {
             key: "Terminal".into(),
             value: "ConEmu".into(),
-        };
+        });
     }
 
     let raw_name = env::var("TERM_PROGRAM")
         .or_else(|_| env::var("TERMINAL_EMULATOR"))
         .or_else(|_| env::var("TERM"))
-        .unwrap_or_else(|_| "Unknown".into());
-    let name = normalize_terminal_name(&raw_name);
+        .ok()?;
+    let name = normalize_terminal_name(&raw_name)?;
 
     let value = match env::var("TERM_PROGRAM_VERSION") {
-        Ok(ver) if !ver.is_empty() => format!("{name} {ver}"),
+        Ok(ver) if !ver.trim().is_empty() => format!("{name} {}", ver.trim()),
         _ => name.into(),
     };
 
-    ModuleData {
+    Some(ModuleData {
         key: "Terminal".into(),
         value,
-    }
+    })
 }
 
 /// Detects the system locale from `$LC_ALL` / `$LANG` (or PowerShell `Get-Culture` on Windows).
@@ -545,9 +555,14 @@ mod tests {
 
     #[test]
     fn terminal_name_normalization() {
-        assert_eq!(normalize_terminal_name("Apple_Terminal"), "Apple Terminal");
-        assert_eq!(normalize_terminal_name("iTerm.app"), "iTerm2");
-        assert_eq!(normalize_terminal_name("vscode"), "VS Code");
-        assert_eq!(normalize_terminal_name("WezTerm"), "WezTerm");
+        assert_eq!(
+            normalize_terminal_name("Apple_Terminal"),
+            Some("Apple Terminal")
+        );
+        assert_eq!(normalize_terminal_name("iTerm.app"), Some("iTerm2"));
+        assert_eq!(normalize_terminal_name("vscode"), Some("VS Code"));
+        assert_eq!(normalize_terminal_name("WezTerm"), Some("WezTerm"));
+        assert_eq!(normalize_terminal_name("dumb"), None);
+        assert_eq!(normalize_terminal_name("   "), None);
     }
 }
