@@ -24,8 +24,9 @@ A modern, fast, cross-platform system-information CLI written in Rust. Features 
 
 ## Features
 
-- **23 Parallel Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, real-time CPU Load, GPU, hardware Temps (CPU/GPU, auto-hidden if no sensors are found), Memory, Swap, multi-disk storage, Local IP, Wi-Fi SSID (auto-hidden when wired/offline), live RX/TX Network throughput, Battery (auto-hidden on desktops), Now Playing Media (auto-hidden when idle), and Locale concurrently via `std::thread::scope`.
-- **8 Package Managers:** Counts installed packages across `dpkg`, `pacman`, `rpm`, `apk`, `nix`, `brew` (macOS Apple Silicon, Intel, and Linuxbrew), `snap`, and `flatpak`.
+- **23 Parallel Cross-Platform Probes:** Collects Host, OS, Kernel, Uptime, Packages, Shell, Display, DE, WM, Terminal, CPU, real-time CPU Load, GPU, hardware Temps, Memory, Swap, multi-disk storage, Local IP, Wi-Fi SSID, live RX/TX Network throughput, Battery, Now Playing Media, and Locale concurrently via `std::thread::scope`. Unavailable GUI, sensor, GPU, Wi-Fi, Battery, and Media probes auto-hide cleanly on headless servers, SSH sessions, and desktops.
+- **Native Linux, macOS & Windows Parity:** Uses `sysinfo::Networks` for cross-platform live RX/TX throughput alongside native OS probes (`system_profiler`, `pmset`, `ipconfig`/`networksetup` on macOS; PowerShell CIM, `netsh`, and native shell/terminal detection on Windows)—with zero extra runtime dependencies on macOS and Windows.
+- **10 Package Managers:** Counts installed packages across `dpkg`, `pacman`, `rpm`, `apk`, `nix`, `brew` (macOS Apple Silicon, Intel, and Linuxbrew), `snap`, `flatpak`, `choco` (Chocolatey), and `scoop`.
 - **Multi-Disk Support:** Automatically detects `/` alongside additional physical drives and user mounts while filtering out virtual, boot, snap, and container filesystems (with device deduplication for Btrfs subvolumes), plus optional explicit mount filtering via `config.toml`.
 - **Bento-Box Layout & TrueColor Gradients:** Dynamically sized rounded cards with 24-bit RGB gradients, Nerd Font distro icons, and 16-color ANSI palette swatches.
 - **No-Nerd-Font Fallback (`--ascii`):** Switch to pure 7-bit ASCII icons, box borders, and `#`/`-` progress bars via `--ascii` or `ascii_icons = true` for plain TTYs and SSH sessions.
@@ -93,7 +94,7 @@ source ~/.bashrc
 
 ### Optional Runtime Dependencies (Linux)
 
-All optional probes degrade gracefully and stay hidden if their helper tool isn't present:
+macOS and Windows probes rely solely on built-in OS tools. On Linux, all optional probes degrade gracefully and stay hidden if their helper tool isn't present:
 
 - **`playerctl`** — enables the **Media** (Now Playing) probe via MPRIS (Spotify, Firefox, Chrome, VLC, etc.).
 - **`iwgetid`, `iw`, or `nmcli`** — detects the connected **Wi-Fi** SSID (tried in order; auto-hides on wired/offline systems).
